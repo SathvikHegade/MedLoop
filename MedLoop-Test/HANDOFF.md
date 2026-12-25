@@ -1,12 +1,34 @@
 # MedLoop RC4 Handoff
 
-Date: 25 December 2026
-Source: `D:\MediCare\MedLoop-Test` (git root `D:\MediCare`, baseline commit `7390606`, uncommitted working tree)
-State: local hardening implementation and synthetic verification complete; production release gate remains closed.
+Date: 25 December 2026 (late-day recovery checkpoint)
+Source: `D:\MediCare\MedLoop-Test` (git root `D:\MediCare`)
+At takeover, verified Git HEAD was `831dccc590a9038bfb22d37d6ce22ca46984ef87` on `master`, matching the supplied baseline; no later commit existed.
+Working tree: a pre-existing `MedLoop-Test/Dockerfile` change was present at takeover and has not been modified. This checkpoint adds architecture/release evidence and Graphify output in a separate documentation-only commit.
+State: RC4 local hardening reports remain historical; current release gate remains closed.
 
-## Current verified state
+## Latest takeover checkpoint
 
-- Backend: **118 passed, 1 warning in 58.54s** on a freshly emptied disposable PostgreSQL 16-bookworm database (25 December 2026).
+- Graphify 0.9.112 generated `graphify-out/graph.json` with 1,431 nodes and 3,656 edges, including SQL migrations. The graph is code-only; docs and images were excluded, and `.env` was ignored by repository rules. See [architecture overview](docs/architecture-overview.md).
+- Graph diagnostics found no dangling/missing endpoints; 64 relation-variant groups share endpoints and 3 self-loops are present. The CLI's simple directed projection reduces the graph to 3,589 edges, so verify ambiguous relation variants in source.
+- Current lockfile audit found Pillow 13.0.0 / CVE-2026-137940. GitHub's advisory still has no first patched release; the upstream fix PR is merged, but PyPI still reports 13.0.0 as latest. The PNG/JPEG-only processing path and absence of ImageMath reduce the advisory's direct reachability; this is not a dependency fix.
+- The saved candidate comparison reports 1 CRITICAL / 94 HIGH (85 open, 10 new), while the 19 December saved image scan reports 1 CRITICAL / 84 HIGH. The candidate digest in the CSV is not tied to a build of the pre-existing modified Dockerfile. The Docker Desktop Linux engine was unavailable, so no current image was built or rescanned.
+- Debian's current tracker lists the candidate Trixie libxml2 version under CVE-2026-6653 as vulnerable and does not list a fixed Trixie package. `apt-get upgrade` in the modified Dockerfile is not accepted as a fix absent a patched package and exact-image rescan.
+- Targeted remediation found no safe stable base change: Debian still identifies Trixie as stable, the fixed package is listed only in Forky/testing or Sid, and Docker Hub returned no `python:3.12-slim-forky` tag. Do not mix unstable packages into the current image or change the base to testing without an approved, reproducible build/test path.
+- `cfn-lint 1.64.0` passed `deploy/aws.yaml` with no findings. This was local static lint only; no AWS account validation, change set or deployment occurred.
+- See [release check evidence](acceptance/evidence/2026-12-25-release-check.md). The earlier full suite, browser and frontend results below are historical and were not rerun in this documentation/static-analysis pass.
+
+## Next actions
+
+1. Obtain a maintained, stable Python 3.12 base containing the Trixie libxml2 fix, or wait for a Trixie backport. Do not use Forky/testing or Sid packages without explicit approval and a compatible build/test path.
+2. Restore isolated Docker build and scanner capability. Build from the reviewed tree, record image/base digests, generate an SBOM, rescan that exact digest, and reconcile the saved 84-vs-94 HIGH count before disposition.
+3. Keep the release blocked until all image findings have a validated fix or approved disposition. Re-audit Pillow after a fixed package release; do not treat upload restrictions as remediation.
+4. Keep `deploy/aws.yaml` at zero desired service count. Before any authorized target change, validate account-specific networking, IAM, secrets, database roles/TLS, backups and change set. Do not deploy without explicit authorization.
+5. After security/dependency fixes, run backend tests only against a fresh disposable PostgreSQL database, then rerun the documented frontend checks and image scan; update acceptance evidence with exact source/image digests.
+6. Preserve the existing Dockerfile edit, environment files, databases and volumes. No push or deployment has been made; the documentation-only checkpoint leaves the Dockerfile edit uncommitted.
+
+## Full regression and frontend verification (earlier on 25 December)
+
+- Earlier backend result: **118 passed, 1 warning in 58.54s** on a freshly emptied disposable PostgreSQL 16-bookworm database (25 December 2026); not rerun in the late-day docs/static-validation pass.
 - Frontend: Prettier lint, **5 Node tests** (`npm run test:web`), TypeScript, Vite production build and `node tools/bundle_check.mjs` passed.
 - Python lint: `ruff check .` passed. `ruff format --check .` still reports only the pre-existing `tools/scan_delta.py` as unformatted; that file was not modified. CI runs `ruff check .`, not format check.
 - Browser: `browser_check.py` passed on isolated training server `http://127.0.0.1:8015/` (`browser success`; all four roles verified). The final standalone `MedLoop.html` staff preview and connected patient deferral warning were verified in Chromium with no page errors.
@@ -58,7 +80,7 @@ State: local hardening implementation and synthetic verification complete; produ
 - `MedLoop.html` is generated by `node web/standalone.mjs` (`npm run demo`) without using `dist`. Re-run it if frontend demo source changes.
 - Final production build command used: `npm run build` then `node tools/bundle_check.mjs`; this removes any earlier `dist/training` marker.
 
-## Next actions
+## Next actions from the earlier checkpoint (historical)
 
 1. Security and platform: resolve or obtain validated disposition for Pillow `CVE-2026-137940` and the 1 critical/94 high image findings; rebuild and rescan the release image. Do not enable production while the gate is blocked.
 2. Cloud/infrastructure owner: validate `deploy/aws.yaml` with CloudFormation tooling, then exercise a disposable staging deployment with TLS, least-privilege database roles, secret injection, backup/restore and alert routing.

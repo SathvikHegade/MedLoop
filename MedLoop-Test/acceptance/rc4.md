@@ -1,6 +1,14 @@
 # MedLoop RC4 acceptance evidence
 
-## Current hardening verification, 25 December 2026
+## Late-day release check, 25 December 2026
+
+The latest non-deployment review is recorded in [the release check evidence](evidence/2026-12-25-release-check.md). `pip-audit 2.10.1` found Pillow 13.0.0 / CVE-2026-137940 and no other locked Python package findings; no patched Pillow release was published at check time. The saved candidate image CSV has 1 critical and 94 high entries, while the 19 December saved scan reports 1 critical and 84 high. The current Dockerfile was not built or scanned because the Docker Desktop Linux engine was unavailable, so neither count certifies the current source.
+
+The critical `libxml2` CVE-2026-6653 was checked against Debian's current tracker. Trixie is still the stable release and remains vulnerable; the fixed package is listed for Forky/testing or Sid, and no matching `python:3.12-slim-forky` image tag was found. No safe base-image fix could be verified, so the critical release blocker remains open.
+
+`cfn-lint 1.64.0` passed `deploy/aws.yaml` with no findings. AWS account validation, target change set review and deployment remain unperformed. The release gate stays blocked.
+
+## Hardening verification (earlier run, 25 December 2026)
 
 The final backend regression suite passed **118 tests, 1 warning in 58.54 seconds** on a freshly emptied disposable PostgreSQL 16-bookworm database. The new coverage includes configuration validation, launcher safety, database-date details and the expanded browser flows. Frontend Prettier lint, 5 Node tests, TypeScript/Vite production build and `tools/bundle_check.mjs` passed. `browser_check.py` passed against an isolated training server on port 8015, including the unauthenticated `#staff` sign-in page, sample refill preview/keep/defer, all four roles and a cancelled connected deferral preview. The standalone `MedLoop.html` preview and an accepted connected patient deferral displayed the run-out warnings shown in [the verification record](evidence/rc4-verification.txt), [the patient view](evidence/rc4-deferred-warning-390.png) and [the staff preview](evidence/rc4-standalone-preview-390.png).
 
@@ -20,11 +28,11 @@ The original `results.json` and `evidence/` describe the earlier RC3 acceptance 
 | Patient consent | Assisted consent and withdrawal are tested with scoped identity, verified phone requirement and idempotency. Separate channel choices use the existing delivery suite. |
 | Inventory and fulfilment | Two contenders competed for one pack. One reservation succeeded, the other rolled back. Packing checks the batch. The order ledger rejects writes to its history. |
 | Notifications | The local worker handles retry, ambiguous outcomes and channel opt-out. A provider sandbox contract run still requires approved accounts. |
-| Security remediation | Blocked. Track individual image findings in [the scan comparison](rc4-security.csv). Pillow CVE-2026-137940 had no fix listed at audit time; local mitigations limit uploads to PNG/JPEG, single frame, at most 8,000,000 pixels, convert to RGB and drop metadata, and no `ImageMath` use was found. This reduces exposure but is not a fix, so production remains blocked. |
+| Security remediation | Blocked. Track the saved image findings in [the scan comparison](rc4-security.csv) and current lock audit in [the release check](evidence/2026-12-25-release-check.md). Pillow CVE-2026-137940 has no patched PyPI release at check time; PNG/JPEG limits and no `ImageMath` usage reduce reachability but are not a fix. Current image rebuild/rescan remains outstanding. |
 | Credentials and diagnostics | Training is controlled by mode and separate assets. Source diagnostics inventory found zero log, error and trace files. The service probe checks synthetic marker redaction. |
 | Provider adapters | Contract methods and mock tests are in `providers.py` and `test_provider_contracts.py`. Live email, messaging, courier and online payments are disabled. |
 | Simulation safeguards | Tests deny production startup and training toggles outside training. The visible demonstration uses test providers. |
-| Deployment validation | Local image and Compose validation completed. The AWS diagram describes a proposal that has not been CloudFormation-validated or deployed. Hosted CI and a target smoke test remain open. |
+| Deployment validation | `cfn-lint 1.64.0 deploy/aws.yaml` passed locally with no findings. No AWS account validation, change set, deployment or target smoke test was performed. |
 | Monitoring and alerting | Platform access shows active queue, failure counts, heartbeat, pool counts and restore warnings. External alarm routing remains open. |
 | Performance | Directory and queue workload measurements are recorded in STATUS.md. Dedicated target capacity and saturation tests remain open. |
 | Browser and accessibility | Seven-width Chromium layout checks ran on the homepage and five staff roles. The current `browser_check.py` pass and warning screenshots are in [the verification record](evidence/rc4-verification.txt). Full accessibility review and independent Kannada verification remain open. |

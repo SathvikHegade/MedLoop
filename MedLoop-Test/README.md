@@ -52,7 +52,7 @@ python setup_local.py stop
 
 ## Development
 
-The editable React source is in web/. Use Node 24 with `npm ci` then `npm run build:training` for the simulator. Run `npm run lint` and `npm run test:web` before building; `test:web` runs five date and refill-risk tests. Training Compose builds this variant automatically. FastAPI serves dist/. Use `npm run build` then `node tools/bundle_check.mjs` for a non-training client. The separate `npm run demo` command creates an isolated single-file preview with fictional data.
+The editable React source is in web/. Use Node 24 with `npm ci` then `npm run build:training` for the simulator. Run `npm run lint` and `npm run test:web` before building; `test:web` runs five date and refill-risk tests. Training Compose builds this variant automatically. FastAPI serves dist/. Use `npm run build` then `node tools/bundle_check.mjs` for a non-training client. The separate `npm run demo` command creates an isolated single-file preview with fictional data. See the [architecture map](docs/architecture-overview.md) and [RC4 release operations](docs/release-operations.md) for source boundaries, dependencies and release gates.
 
 For native tests, install Python 3.12, PostgreSQL 16 or 18 and Tesseract with English data. The Linux CI runner installs `requirements-test.lock`. Set MEDLOOP_MODE to training. Use a newly created disposable database. Only set TEST_EMPTY_DB to yes after verifying the target and the absence of tables. The tests seed fictional records and change stock. Never use a shared database. Follow the [operator guide](OPERATIONS.md) for commands and the [RC4 operations guide](docs/release-operations.md) for deployment, recovery and architecture.
 

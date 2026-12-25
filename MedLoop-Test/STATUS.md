@@ -1,8 +1,25 @@
 # MedLoop RC4 engineering, 25 December 2026
 
-## Current verified state
+## Takeover verification checkpoint, late 25 December
 
-The current working tree passed the final backend regression suite on a freshly emptied disposable PostgreSQL 16-bookworm database: **118 passed, 1 warning in 58.54 seconds** (25 December 2026). The frontend checks passed: Prettier lint, 5 Node date/refill tests in `npm run test:web`, TypeScript, Vite production build and `node tools/bundle_check.mjs`. `ruff check .` passed; the repository-wide `ruff format --check .` still flags the pre-existing, unedited `tools/scan_delta.py`.
+- At takeover, Git HEAD was baseline `831dccc590a9038bfb22d37d6ce22ca46984ef87` on `master`, with no later commit. This checkpoint changes no application code; the Dockerfile modification was already present and remains untouched.
+- Graphify 0.9.112 produced a code-only graph with 1,431 nodes and 3,656 edges in `graphify-out/graph.json`, including SQL migration extraction. See [the architecture map](docs/architecture-overview.md). Documentation and image files were manually traced rather than semantically extracted.
+- Graph health check found no missing/dangling endpoints, but 64 same-endpoint relation-variant groups and 3 self-loops; query projection reduces 3,656 raw edges to 3,589. Confirm relation semantics in source.
+- `pip-audit 2.10.1 -r requirements.lock` reports one known issue: Pillow 13.0.0 / CVE-2026-137940, with no patched PyPI release available at check time. The app's PNG/JPEG-only path and lack of ImageMath use reduce the advisory's reachability but do not clear the dependency finding.
+- Current saved image evidence remains unresolved and inconsistent: `rc4-security.csv` has 1 critical / 94 high (85 open, 10 new) for its candidate digest; the 19 December `image-scan.txt` reports 1 critical / 84 high. The current Dockerfile has not been built or scanned because the Docker Desktop Linux engine is unavailable. Debian's tracker still marks the flagged Trixie libxml2 version vulnerable.
+- Targeted remediation of critical `libxml2` CVE-2026-6653 is blocked: Debian marks Trixie (current stable) vulnerable and lists the fix only for Forky/testing or Sid; no `python:3.12-slim-forky` tag was found. Do not switch to testing or mix unstable libraries without an approved, buildable path.
+- `cfn-lint 1.64.0 deploy/aws.yaml` passed with no findings. This is static lint only; no AWS account validation, change set or deployment was performed. Production remains locked.
+- Details and source links: [release check evidence](acceptance/evidence/2026-12-25-release-check.md). No application code changed, so backend/frontend regressions were not rerun.
+
+### Next task
+
+Obtain a maintained, stable Python 3.12 base containing the Trixie libxml2 fix (or wait for a Trixie backport). Then restore the isolated Docker build/scanner capability, build the release image from the reviewed source, bind the SBOM and scan report to its exact digest, reconcile the saved 84-vs-94 HIGH discrepancy, and disposition every remaining image finding. Re-audit when Pillow publishes a patched release. Keep production disabled; run regression suites only after code or dependency remediation and use a disposable synthetic database.
+
+## Previous RC4 verification, 25 December 2026
+
+## Full regression and frontend verification (earlier on 25 December)
+
+At the earlier 25 December checkpoint, the application source passed the backend regression suite on a freshly emptied disposable PostgreSQL 16-bookworm database: **118 passed, 1 warning in 58.54 seconds**. The frontend checks passed: Prettier lint, 5 Node date/refill tests in `npm run test:web`, TypeScript, Vite production build and `node tools/bundle_check.mjs`. `ruff check .` passed; the repository-wide `ruff format --check .` still flags the pre-existing, unedited `tools/scan_delta.py`.
 
 The RC4 hardening changes are implemented and verified:
 
@@ -18,7 +35,7 @@ Release remains blocked. The dependency audit still reports Pillow `CVE-2026-137
 
 The sections below retain earlier implementation and verification records. Where counts or status conflict, the current verified state above is authoritative.
 
-## Active implementation priority
+## Earlier implementation and verification status
 
 The latest implementation adds private administrator provisioning, a transactional mail grant check before SMTP delivery, conservative handling of uncertain provider responses, daily backup and minute-level alert timers, and a 22-resource AWS CloudFormation proposal. Source lint, frontend production build, asset checks and three focused operational adapter tests passed. The proposal parsed locally. The final PostgreSQL regression run passed all 68 collected tests in 205.78 seconds. The three new operational adapter tests passed separately after the final atomic-spool adjustment in 2.88 seconds.
 
