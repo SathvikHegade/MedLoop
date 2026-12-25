@@ -7,7 +7,7 @@ This is a late-day, non-deployment check of the checked-in Python lock, current 
 ## Python dependency advisory
 
 - Audited `requirements.lock` with `pip-audit 2.10.1`: **1 known vulnerability**, `pillow==13.0.0`, `CVE-2026-137940`. No other locked Python package was reported by this run.
-- PyPI's project JSON reported Pillow `13.0.0` as latest; requesting the `13.1.0` release returned 404. GitHub Advisory [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) rates the issue Moderate (CVSS 4.0), lists affected Pillow versions `<=13.0.0`, and has no first patched release. Upstream PR [#10641](https://github.com/python-pillow/Pillow/pull/10641) is merged, but a fixed PyPI release was not available at check time.
+- PyPI's project JSON reported Pillow `13.0.0` as latest; requesting the `13.1.0` release returned 404. GitHub Advisory [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) rates the issue Moderate (CVSS v4), lists affected Pillow versions `<=13.0.0`, and has no first patched release. Upstream PR [#10641](https://github.com/python-pillow/Pillow/pull/10641) is merged, but a fixed PyPI release was not available at check time.
 - Advisory scope is ImageMath integer division/modulo on a crafted mode-I image obtained from TIFF input. The reviewed application path accepts PNG/JPEG, bounds and normalizes images in [private_docs.py](../../private_docs.py), and does not call `ImageMath`; this is a reachability mitigation, **not** a package fix or release disposition.
 
 ## Release-image findings and evidence gap
