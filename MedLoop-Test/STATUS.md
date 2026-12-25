@@ -8,6 +8,7 @@
 - `pip-audit 2.10.1 -r requirements.lock` reports one known issue: Pillow 13.0.0 / CVE-2026-137940, with no patched PyPI release available at check time. The app's PNG/JPEG-only path and lack of ImageMath use reduce the advisory's reachability but do not clear the dependency finding.
 - Current saved image evidence remains unresolved and inconsistent: `rc4-security.csv` has 1 critical / 94 high (85 open, 10 new) for its candidate digest; the 19 December `image-scan.txt` reports 1 critical / 84 high. The current Dockerfile has not been built or scanned because the Docker Desktop Linux engine is unavailable. Debian's tracker still marks the flagged Trixie libxml2 version vulnerable.
 - Targeted remediation of critical `libxml2` CVE-2026-6653 is blocked: Debian marks Trixie (current stable) vulnerable and lists the fix only for Forky/testing or Sid; no `python:3.12-slim-forky` tag was found. Do not switch to testing or mix unstable libraries without an approved, buildable path.
+- User decision: wait for a Trixie stable security update; do not pursue a custom backport or testing-base migration. Production remains locked.
 - `cfn-lint 1.64.0 deploy/aws.yaml` passed with no findings. This is static lint only; no AWS account validation, change set or deployment was performed. Production remains locked.
 - Details and source links: [release check evidence](acceptance/evidence/2026-12-25-release-check.md). No application code changed, so backend/frontend regressions were not rerun.
 

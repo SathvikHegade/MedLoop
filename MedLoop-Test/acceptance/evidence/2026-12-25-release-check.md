@@ -7,7 +7,7 @@ This is a late-day, non-deployment check of the checked-in Python lock, current 
 ## Python dependency advisory
 
 - Audited `requirements.lock` with `pip-audit 2.10.1`: **1 known vulnerability**, `pillow==13.0.0`, `CVE-2026-137940`. No other locked Python package was reported by this run.
-- PyPI's project JSON reported Pillow `13.0.0` as latest; requesting the `13.1.0` release returned 404. GitHub Advisory [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) lists affected Pillow versions `<=13.0.0` and no first patched release. Upstream PR [#10641](https://github.com/python-pillow/Pillow/pull/10641) is merged, but a fixed PyPI release was not available at check time.
+- PyPI's project JSON reported Pillow `13.0.0` as latest; requesting the `13.1.0` release returned 404. GitHub Advisory [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) rates the issue Moderate (CVSS 4.0), lists affected Pillow versions `<=13.0.0`, and has no first patched release. Upstream PR [#10641](https://github.com/python-pillow/Pillow/pull/10641) is merged, but a fixed PyPI release was not available at check time.
 - Advisory scope is ImageMath integer division/modulo on a crafted mode-I image obtained from TIFF input. The reviewed application path accepts PNG/JPEG, bounds and normalizes images in [private_docs.py](../../private_docs.py), and does not call `ImageMath`; this is a reachability mitigation, **not** a package fix or release disposition.
 
 ## Release-image findings and evidence gap
@@ -16,6 +16,7 @@ This is a late-day, non-deployment check of the checked-in Python lock, current 
 - The saved [image-scan.txt](image-scan.txt), whose scan database is dated 19 December, reports a Debian 13 image with **1 CRITICAL and 84 HIGH**. These counts differ and are not treated as one current scan. Both artifacts predate the current Dockerfile modification and do not identify an image built from it.
 - The [Debian tracker for CVE-2026-6653](https://security-tracker.debian.org/tracker/CVE-2026-6653) still lists the Trixie package version as vulnerable and does not list a fixed Trixie version. The scanner's severity is retained; the Debian tracker notes `no-dsa (Minor issue)`. This needs a reviewed disposition, not a suppression. The uncommitted Dockerfile's `apt-get upgrade` cannot be counted as remediation without a fixed Trixie package and a fresh exact-image scan. Its pip 26.3.1 pin exists on PyPI but does not affect libxml2.
 - The [Debian release page](https://www.debian.org/releases/) identifies Trixie as stable and Forky as testing; the tracker lists the fixed libxml2 package in Forky/Sid, not Trixie. A [Docker Hub tag query](https://hub.docker.com/v2/repositories/library/python/tags?page_size=20&name=3.12-slim-forky) found no `python:3.12-slim-forky` tag. Moving the application to a testing/unstable base or mixing its libraries into Trixie is not a safe, verified patch path.
+- Operator decision: wait for a Trixie stable security update. No custom backport, testing/unstable base migration, or deployment is authorized by this decision.
 - `docker info` could not connect to the Docker Desktop Linux engine. No image was built or rescanned. The 1 CRITICAL / 94 HIGH count is therefore a saved candidate-image comparison, not a claim about a newly built release image.
 
 ## Remediation decision

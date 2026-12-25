@@ -13,15 +13,16 @@ State: RC4 local hardening reports remain historical; current release gate remai
 - Current lockfile audit found Pillow 13.0.0 / CVE-2026-137940. GitHub's advisory still has no first patched release; the upstream fix PR is merged, but PyPI still reports 13.0.0 as latest. The PNG/JPEG-only processing path and absence of ImageMath reduce the advisory's direct reachability; this is not a dependency fix.
 - The saved candidate comparison reports 1 CRITICAL / 94 HIGH (85 open, 10 new), while the 19 December saved image scan reports 1 CRITICAL / 84 HIGH. The candidate digest in the CSV is not tied to a build of the pre-existing modified Dockerfile. The Docker Desktop Linux engine was unavailable, so no current image was built or rescanned.
 - Debian's current tracker lists the candidate Trixie libxml2 version under CVE-2026-6653 as vulnerable and does not list a fixed Trixie package. `apt-get upgrade` in the modified Dockerfile is not accepted as a fix absent a patched package and exact-image rescan.
+- User selected waiting for a Trixie stable security update. No custom backport or testing-base migration is authorized; keep production locked.
 - Targeted remediation found no safe stable base change: Debian still identifies Trixie as stable, the fixed package is listed only in Forky/testing or Sid, and Docker Hub returned no `python:3.12-slim-forky` tag. Do not mix unstable packages into the current image or change the base to testing without an approved, reproducible build/test path.
 - `cfn-lint 1.64.0` passed `deploy/aws.yaml` with no findings. This was local static lint only; no AWS account validation, change set or deployment occurred.
 - See [release check evidence](acceptance/evidence/2026-12-25-release-check.md). The earlier full suite, browser and frontend results below are historical and were not rerun in this documentation/static-analysis pass.
 
 ## Next actions
 
-1. Obtain a maintained, stable Python 3.12 base containing the Trixie libxml2 fix, or wait for a Trixie backport. Do not use Forky/testing or Sid packages without explicit approval and a compatible build/test path.
+1. Wait for a Trixie stable libxml2 security update. Do not pursue a custom backport, Forky/testing or Sid packages without explicit approval and a compatible build/test path.
 2. Restore isolated Docker build and scanner capability. Build from the reviewed tree, record image/base digests, generate an SBOM, rescan that exact digest, and reconcile the saved 84-vs-94 HIGH count before disposition.
-3. Keep the release blocked until all image findings have a validated fix or approved disposition. Re-audit Pillow after a fixed package release; do not treat upload restrictions as remediation.
+3. Keep the release blocked while awaiting a Trixie stable security update. Re-audit Pillow after a fixed package release; do not treat upload restrictions as remediation.
 4. Keep `deploy/aws.yaml` at zero desired service count. Before any authorized target change, validate account-specific networking, IAM, secrets, database roles/TLS, backups and change set. Do not deploy without explicit authorization.
 5. After security/dependency fixes, run backend tests only against a fresh disposable PostgreSQL database, then rerun the documented frontend checks and image scan; update acceptance evidence with exact source/image digests.
 6. Preserve the existing Dockerfile edit, environment files, databases and volumes. No push or deployment has been made; the documentation-only checkpoint leaves the Dockerfile edit uncommitted.
