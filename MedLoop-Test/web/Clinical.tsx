@@ -1,0 +1,606 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  ClipboardCheck,
+  Truck,
+  PackagePlus,
+  TriangleAlert,
+} from "lucide-react";
+import "./clinical.css";
+
+type Save = (path: string, payload: object, message: string) => Promise<void>;
+type Offer = {
+  id: number;
+  cycle: number;
+  sku: string;
+  quantity: number;
+  quoted: number;
+  window_name: string;
+  status: string;
+};
+
+// Reuse a request key if the connection drops before the response arrives.
+function useRequestKey() {
+  const previous = useRef<{ body: string; key: string } | null>(null);
+  return (payload: object) => {
+    const body = JSON.stringify(payload);
+    if (previous.current?.body !== body) {
+      previous.current = { body, key: crypto.randomUUID() };
+    }
+    return { ...payload, key: previous.current.key };
+  };
+}
+
+export function AssistedChoices({
+  person,
+  items,
+  save,
+}: {
+  person: {
+    id: number;
+    consent: string;
+    messaging: boolean;
+    version: number;
+    language: string;
+  };
+  items: Offer[];
+  save: Save;
+}) {
+  const [op, choose] = useState("");
+  const [selection, select] = useState("");
+  const [evidence, setEvidence] = useState("");
+  const [reminders, setReminders] = useState(false);
+  const request = useRequestKey();
+  const pending = person.consent === "Pending";
+  const offers = items.filter((x) => x.status === "Offered");
+  const offer = offers.find((x) => String(x.id) === selection) ?? offers[0];
+  const refill = ["confirm", "skip", "decline_item"].includes(op);
+  const terms = offer
+    ? `${offer.quantity} × ${offer.sku} at ₹${offer.quoted} each, ₹0 fees, ₹${offer.quantity * offer.quoted} total. ${offer.window_name} delivery.`
+    : "";
+  const choices = pending
+    ? [
+        ["consent", "Agree to sharing"],
+        ["decline", "Decline sharing"],
+      ]
+    : [
+        ...(offers.length
+          ? [
+              ["confirm", "Confirm refill"],
+              ["skip", "Skip this offer"],
+              ["decline_item", "Decline this refill item"],
+            ]
+          : []),
+        [
+          "messaging",
+          person.messaging
+            ? "Stop optional messages"
+            : "Allow optional messages",
+        ],
+        ["withdraw", "Withdraw consent"],
+      ];
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fields = new FormData(e.currentTarget);
+    const messaging =
+      op === "messaging" ? !person.messaging : fields.has("messaging");
+    const choice = choices.find(([id]) => id === op);
+    if (!choice || (refill && !offer)) return;
+    const summary = refill
+      ? terms
+      : op === "consent"
+        ? messaging
+          ? "Optional messages allowed."
+          : "Optional messages off."
+        : "";
+    if (!confirm(`Record “${choice[1]}” for patient #${person.id}? ${summary}`))
+      return;
+    void save(
+      "control/assisted/" + person.id,
+      request({
+        op,
+        version: person.version,
+        evidence: fields.get("evidence"),
+        confirmed: fields.has("confirmed"),
+        ...(refill ? { item: offer.id, cycle: offer.cycle } : {}),
+        ...(["messaging", "consent"].includes(op) ? { messaging } : {}),
+      }),
+      "Patient choice recorded.",
+    );
+  }
+
+  return (
+    <details className="assisted">
+      <summary>
+        <ClipboardCheck aria-hidden="true" />
+        Record patient choice
+      </summary>
+      <p>
+        Ask the patient directly. Explain their options in {person.language}.
+        Silence does not count as consent.
+      </p>
+      {pending && (
+        <>
+          <p>
+            <b>Notice v2.</b> The clinic and its partner pharmacy will store and
+            review the prescription to arrange refills and delivery. Messages
+            are optional. The patient can withdraw consent through the clinic.
+          </p>
+          {person.language === "Kannada" && (
+            <p lang="kn">
+              ನಿಮ್ಮ ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್ ಅನ್ನು ಕ್ಲಿನಿಕ್ ಮತ್ತು ಔಷಧಾಲಯದೊಂದಿಗೆ ಹಂಚಿಕೊಳ್ಳಲು ಒಪ್ಪುತ್ತೀರಾ?
+              ಸಂದೇಶಗಳನ್ನು ಪಡೆಯುವುದು ಐಚ್ಛಿಕ. ನೀವು ಯಾವಾಗ ಬೇಕಾದರೂ ಸಮ್ಮತಿಯನ್ನು ಹಿಂಪಡೆಯಬಹುದು.
+            </p>
+          )}
+        </>
+      )}
+      <form onSubmit={submit}>
+        <label>
+          How did the patient respond?
+          <select
+            name="evidence"
+            required
+            value={evidence}
+            onChange={(e) => setEvidence(e.target.value)}
+          >
+            <option value="" disabled>
+              Choose a method
+            </option>
+            <option value="in_person">In person</option>
+            {!pending && (
+              <option value="verified_call">Call to the verified number</option>
+            )}
+          </select>
+        </label>
+        <label>
+          Patient choice
+          <select
+            name="op"
+            value={op}
+            required
+            onChange={(e) => {
+              choose(e.target.value);
+              setReminders(false);
+            }}
+          >
+            <option value="" disabled>
+              Choose a response
+            </option>
+            {choices.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {refill && offer && (
+          <>
+            <label>
+              Offered refill
+              <select
+                name="item"
+                value={offer.id}
+                onChange={(e) => select(e.target.value)}
+              >
+                {offers.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.sku}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p role="status" className="problem">
+              {terms} Payment on delivery.
+            </p>
+          </>
+        )}
+        {op === "withdraw" && (
+          <p className="problem">
+            This stops future refills and messages. The pharmacy will review
+            orders already packed or in transit.
+          </p>
+        )}
+        {op === "skip" && (
+          <p className="problem">
+            No order will be placed. MedLoop will check this refill again in
+            seven days if the prescription is still valid.
+          </p>
+        )}
+        {op === "decline_item" && (
+          <p className="problem">
+            Stop future offers for this item. This leaves the patient’s other
+            refills unchanged.
+          </p>
+        )}
+        {op === "messaging" && person.messaging && (
+          <p className="problem">
+            This also stops delivery updates. Each channel requires fresh
+            permission to resume.
+          </p>
+        )}
+        {op === "consent" && (
+          <label className="choice">
+            <input
+              type="checkbox"
+              name="messaging"
+              checked={reminders}
+              onChange={(e) => setReminders(e.target.checked)}
+            />
+            The patient also requested optional reminders and updates.
+          </label>
+        )}
+        <label className="choice">
+          <input
+            key={[op, selection, evidence, reminders].join("-")}
+            type="checkbox"
+            name="confirmed"
+            required
+          />
+          I verified the patient’s identity, explained the terms and heard their
+          decision.
+        </label>
+        <button>Save patient choice</button>
+      </form>
+    </details>
+  );
+}
+
+export function CourierAssignment({
+  parcel,
+  save,
+}: {
+  parcel: { ref: string; state: string; carrier?: string; shipment?: string };
+  save: Save;
+}) {
+  if (parcel.carrier)
+    return (
+      <p className="assigned-carrier">
+        <b>Courier</b> {parcel.carrier} · {parcel.shipment}
+      </p>
+    );
+  if (parcel.state !== "Packed") return null;
+  return (
+    <details className="carrier">
+      <summary>
+        <Truck aria-hidden="true" />
+        Assign courier
+      </summary>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = Object.fromEntries(new FormData(e.currentTarget));
+          if (
+            confirm(
+              `Assign ${parcel.ref} to ${data.carrier} with shipment reference ${data.shipment}?`,
+            )
+          )
+            void save(
+              "control/shipment/" + parcel.ref,
+              data,
+              "Courier assigned.",
+            );
+        }}
+      >
+        <label>
+          Courier service
+          <input
+            name="carrier"
+            minLength={2}
+            maxLength={48}
+            pattern="[A-Za-z0-9 _\-]+"
+            required
+          />
+        </label>
+        <label>
+          Shipment reference
+          <input
+            name="shipment"
+            minLength={3}
+            maxLength={64}
+            pattern="[A-Za-z0-9_\-]+"
+            required
+          />
+        </label>
+        <small>
+          Use the courier’s reference. Keep names, phone numbers and addresses
+          out of these fields.
+        </small>
+        <button>Save assignment</button>
+      </form>
+    </details>
+  );
+}
+
+type Lot = {
+  batch: string;
+  expiry: string;
+  available: number;
+  expired: boolean;
+};
+type Stock = {
+  sku: string;
+  price: number;
+  qty: number;
+  minimum: number;
+  usable: number;
+  lots: Lot[];
+};
+
+function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
+  const [reason, setReason] = useState("receipt");
+  const [batch, setBatch] = useState("");
+  const [direction, setDirection] = useState("add");
+  const request = useRequestKey();
+  const selected = stock.lots.find((x) => x.batch === batch);
+  const increase =
+    reason === "receipt" || (reason === "count" && direction === "add");
+  const allowed = stock.lots.filter((x) =>
+    increase
+      ? !x.expired
+      : x.available > 0 && (reason !== "expiry" || x.expired),
+  );
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const delta = Number(form.get("packs")) * (increase ? 1 : -1);
+    const minimum = Number(form.get("minimum"));
+    const expiry = form.get("expiry");
+    if (
+      !confirm(
+        `${increase ? "Add" : "Remove"} ${Math.abs(delta)} pack(s) of ${stock.sku}, batch ${batch}, expiry ${expiry}? Low stock threshold ${minimum}.`,
+      )
+    )
+      return;
+    void save(
+      "control/inventory",
+      request({ sku: stock.sku, batch, expiry, reason, minimum, delta }),
+      "Stock movement recorded.",
+    );
+  }
+  return (
+    <details className="movement">
+      <summary>
+        <PackagePlus aria-hidden="true" />
+        Record stock movement
+      </summary>
+      {!stock.lots.length && (
+        <p className="problem">
+          Finish open reservations before adding the first batch. Existing
+          unbatched packs will stay on hand but will be excluded from new
+          reservations until reconciled.
+        </p>
+      )}
+      <form onSubmit={submit}>
+        <label>
+          Reason
+          <select
+            name="reason"
+            value={reason}
+            onChange={(e) => {
+              setReason(e.target.value);
+              setBatch("");
+              setDirection("add");
+            }}
+          >
+            <option value="receipt">Receipt</option>
+            <option value="count">Stock count correction</option>
+            <option value="damage">Damaged packs</option>
+            <option value="expiry">Expired packs</option>
+          </select>
+        </label>
+        {reason === "count" && (
+          <label>
+            Correction
+            <select
+              value={direction}
+              onChange={(e) => {
+                setDirection(e.target.value);
+                setBatch("");
+              }}
+            >
+              <option value="add">Add missing packs</option>
+              <option value="remove">Remove excess packs</option>
+            </select>
+          </label>
+        )}
+        {increase ? (
+          <label>
+            Batch number
+            <input
+              name="batch"
+              value={batch}
+              onChange={(e) => setBatch(e.target.value)}
+              required
+              maxLength={48}
+              list={"lots-" + stock.sku}
+              pattern="[A-Za-z0-9._\/\-]+"
+            />
+            <datalist id={"lots-" + stock.sku}>
+              {allowed.map((l) => (
+                <option key={l.batch} value={l.batch} />
+              ))}
+            </datalist>
+          </label>
+        ) : (
+          <label>
+            Batch number
+            <select
+              name="batch"
+              required
+              value={batch}
+              onChange={(e) => setBatch(e.target.value)}
+            >
+              <option disabled value="">
+                {allowed.length ? "Choose a batch" : "No eligible batches"}
+              </option>
+              {allowed.map((l) => (
+                <option key={l.batch} value={l.batch}>
+                  {l.batch} · {l.available} packs
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          Batch expiry
+          <input
+            key={selected?.batch ?? "new"}
+            name="expiry"
+            type="date"
+            defaultValue={selected?.expiry}
+            readOnly={!!selected}
+            required
+          />
+        </label>
+        <label>
+          Packs to {increase ? "add" : "remove"}
+          <input
+            name="packs"
+            type="number"
+            required
+            min={1}
+            max={
+              increase
+                ? 100000
+                : Math.min(100000, selected?.available ?? 100000)
+            }
+          />
+        </label>
+        <label>
+          Low stock threshold
+          <input
+            name="minimum"
+            type="number"
+            required
+            min={0}
+            max={10000}
+            defaultValue={stock.minimum}
+          />
+        </label>
+        <button disabled={!increase && !allowed.length}>Save movement</button>
+      </form>
+    </details>
+  );
+}
+
+export function Inventory({
+  api,
+  save,
+  revision,
+}: {
+  api: (path: string) => Promise<Stock[]>;
+  save: Save;
+  revision: unknown;
+}) {
+  const [rows, setRows] = useState<Stock[]>();
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [lowOnly, filterLow] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setError("");
+    setRows(undefined);
+    api("control/inventory")
+      .then((result) => {
+        if (active) setRows(result);
+      })
+      .catch(() => {
+        if (active)
+          setError(
+            "Could not load inventory. Check your connection and select Refresh.",
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, revision]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!rows) return <p role="status">Loading batches…</p>;
+  if (!rows.length)
+    return <p>No stock codes have been set up for this pharmacy.</p>;
+  const low = rows.filter((r) => r.usable <= r.minimum);
+  const needle = query.trim().toLowerCase();
+  const results = (lowOnly ? low : rows).filter(
+    (r) =>
+      r.sku.toLowerCase().includes(needle) ||
+      r.lots.some((l) => l.batch.toLowerCase().includes(needle)),
+  );
+  return (
+    <section className="inventory" aria-label="Batch inventory">
+      <div className="row">
+        <label>
+          Find a stock code or batch
+          <input
+            value={query}
+            type="search"
+            maxLength={48}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <label className="choice">
+          <input
+            type="checkbox"
+            checked={lowOnly}
+            onChange={(e) => filterLow(e.target.checked)}
+          />
+          Low stock only ({low.length})
+        </label>
+      </div>
+      {!results.length && (
+        <p role="status">
+          No matches. Try a different stock code or clear the filters.
+        </p>
+      )}
+      {results.map((row) => {
+        const unbatched =
+          row.qty - row.lots.reduce((total, lot) => total + lot.available, 0);
+        return (
+          <article key={row.sku}>
+            <div className="row">
+              <h2>{row.sku}</h2>
+              {row.usable <= row.minimum && (
+                <span className="tag">
+                  <TriangleAlert aria-hidden="true" />
+                  Low stock
+                </span>
+              )}
+            </div>
+            <p>
+              <b>{row.usable} available</b> · {row.qty} on hand · ₹{row.price}{" "}
+              each · Low at {row.minimum}
+            </p>
+            {row.lots.length > 0 && (
+              <>
+                <table>
+                  <caption>Batch details for {row.sku}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Batch</th>
+                      <th scope="col">Expiry</th>
+                      <th scope="col">Packs</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {row.lots.map((lot) => (
+                      <tr key={lot.batch}>
+                        <th scope="row">{lot.batch}</th>
+                        <td>
+                          {lot.expiry}
+                          {lot.expired && <strong>Expired</strong>}
+                        </td>
+                        <td>{lot.available}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {unbatched > 0 && (
+                  <p>{unbatched} unbatched packs excluded from reservations.</p>
+                )}
+              </>
+            )}
+            <AdjustStock stock={row} save={save} />
+          </article>
+        );
+      })}
+    </section>
+  );
+}

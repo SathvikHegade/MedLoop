@@ -1,0 +1,114 @@
+import React from "react";
+import { ArrowRight, X } from "lucide-react";
+import { drugs } from "./Public";
+
+// This module is only linked from the standalone Vite demo build.
+// All names and case notes are fictional. No server connection is needed.
+const people = [
+  [
+    "Anu Rao",
+    "Kannada",
+    "Verified",
+    "The pharmacy has reviewed all three items. Each has its own refill schedule.",
+  ],
+  [
+    "Dev Iyer",
+    "English",
+    "In review",
+    "The clinic has uploaded a prescription. A pharmacist will compare it with the submitted details.",
+  ],
+  [
+    "Nisha Bhat",
+    "Kannada",
+    "Clarification",
+    "The pharmacist asked for a clearer copy of page two. The clinic can replace the document before review continues.",
+  ],
+  [
+    "Rohan Das",
+    "English",
+    "Verified",
+    "The pharmacy has reviewed this prescription. A reminder is scheduled for 11 July.",
+  ],
+  [
+    "Kavya Jain",
+    "English",
+    "Needs upload",
+    "Consent is recorded. The clinic needs to upload a prescription for the pharmacist to review.",
+  ],
+  [
+    "Ajay Murthy",
+    "Kannada",
+    "Verified",
+    "The last delivery was recorded on 1 June. The next reminder is scheduled for 26 June.",
+  ],
+];
+export function sampleDirectory(choices: string[]) {
+  return {
+    user: { role: "preview", tenant: "MedLoop" },
+    patients: people.map(([name, language, review, note], i) => ({
+      id: 106 - i,
+      name,
+      language,
+      review,
+      note,
+      reserved: i === 0 && choices.includes("confirmed"),
+    })),
+    stock: [],
+    orders: [],
+  };
+}
+
+export function SampleDetails({ person, choices, close }) {
+  const selected = person.id === 106;
+  return (
+    <section className="panel exampleDetail">
+      <button className="light exit" onClick={close}>
+        Close <X />
+      </button>
+      <span className="kicker">Sample record</span>
+      <h2>{person.name}</h2>
+      <p>
+        ML-{String(person.id).padStart(4, "0")} · {person.language}
+      </p>
+      <article>
+        <h3>Prescription</h3>
+        <div className="tag">{person.review}</div>
+        <p>{person.note}</p>
+      </article>
+      {selected && (
+        <>
+          <h3>Refill schedule</h3>
+          {drugs.map((item, i) => (
+            <article key={item.name}>
+              <div className="row">
+                <strong>{item.name}</strong>
+                <span className="tag">
+                  {{
+                    confirmed: "To pack",
+                    later: "Deferred",
+                    paused: "Paused",
+                  }[choices[i]] || "Scheduled"}
+                </span>
+              </div>
+              <p>
+                {item.days} days · Estimated run-out on {item.end}
+              </p>
+              {choices[i] === "confirmed"
+                ? "Refill confirmed for this item only."
+                : choices[i] === "paused"
+                  ? "Reminders are paused for this item."
+                  : "Reminder on " +
+                    (choices[i] === "later" ? item.later : item.reminder)}
+            </article>
+          ))}
+          <a className="btn" href="#refill">
+            Edit sample choices <ArrowRight />
+          </a>
+        </>
+      )}
+      <p className="note">
+        Fictional record for this preview. No orders or messages are sent.
+      </p>
+    </section>
+  );
+}

@@ -1,0 +1,14 @@
+Local Windows, isolated PostgreSQL 18.4 with pg_dump/pg_restore, Python 3.12.10.
+python tools/drill.py
+Upgrade twice, restore and verify in 1.50s
+Legacy rollback 1.25s; counts [1, 1, 1, 1, 1] stock, version, image SHA-256, hold and pending work matched
+Earlier three-migration run 1.39s / 1.25s. The final run includes migration 004. Single-case fixture with synthetic byte content, one historical hold and one pending event. No HA or production-scale claim.
+Windows, Docker PostgreSQL 16 and real FastAPI and worker subprocesses.
+python tools/restart_review.py
+M03 declined upload 409. V1 clarification and V2 approval persisted across API and worker restart. One item. Duplicate resume 409.
+python tools/workload.py
+Windows AMD64 logical cores 8
+directory 80 concurrency 4 seconds 0.140 errors 0
+tick 8 concurrency 2 seconds 0.183 errors 0
+1000 added records; 100 messages simulated once
+In-process work() queries with 100 rows/page. No HTTP or network included.

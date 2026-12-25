@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "MedLoop · AWS deployment proposal",
+    "locale": "en",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "grid",
+    "origin": [
+      60,
+      88
+    ],
+    "cols": 4,
+    "gapX": 92,
+    "gapY": 138,
+    "cellW": 212,
+    "cellH": 78
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "frontend",
+      "label": "Staff browser",
+      "sublabel": "Public domain unknown",
+      "row": 1,
+      "col": 0,
+      "size": [
+        184,
+        60
+      ]
+    },
+    {
+      "id": "alb",
+      "type": "cloud",
+      "label": "Public ALB",
+      "sublabel": "HTTPS · ACM certificate",
+      "row": 1,
+      "col": 1,
+      "size": [
+        184,
+        60
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "React + FastAPI",
+      "sublabel": "Private ECS Fargate API",
+      "row": 1,
+      "col": 2,
+      "brand": "fastapi",
+      "size": [
+        184,
+        60
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "RDS PostgreSQL 16",
+      "sublabel": "Private · automatic backups",
+      "row": 1,
+      "col": 3,
+      "brand": "postgresql",
+      "size": [
+        184,
+        60
+      ]
+    },
+    {
+      "id": "job",
+      "type": "backend",
+      "label": "Migration task",
+      "sublabel": "Private ECS Fargate",
+      "row": 0,
+      "col": 3,
+      "size": [
+        184,
+        60
+      ]
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Background worker",
+      "sublabel": "Private ECS Fargate",
+      "row": 2,
+      "col": 3,
+      "size": [
+        184,
+        60
+      ]
+    },
+    {
+      "id": "storage",
+      "type": "cloud",
+      "label": "Private S3",
+      "sublabel": "Encrypted files · future",
+      "row": 0,
+      "col": 2,
+      "size": [
+        184,
+        60
+      ]
+    },
+    {
+      "id": "secrets",
+      "type": "security",
+      "label": "Secrets Manager",
+      "sublabel": "Runtime credentials",
+      "row": 2,
+      "col": 2,
+      "size": [
+        184,
+        60
+      ]
+    },
+    {
+      "id": "metrics",
+      "type": "cloud",
+      "label": "CloudWatch",
+      "sublabel": "Logs and alarms",
+      "row": 2,
+      "col": 1,
+      "size": [
+        184,
+        60
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "AWS · Mumbai · ap-south-1",
+      "wraps": [
+        "alb",
+        "api",
+        "db",
+        "job",
+        "worker",
+        "storage",
+        "secrets",
+        "metrics"
+      ],
+      "pad": 38
+    }
+  ],
+  "connections": [
+    {
+      "id": "browser-to-alb",
+      "from": "browser",
+      "to": "alb",
+      "label": "HTTPS 443",
+      "variant": "emphasis"
+    },
+    {
+      "id": "alb-to-api",
+      "from": "alb",
+      "to": "api",
+      "label": "HTTP 8000",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-to-db",
+      "from": "api",
+      "to": "db",
+      "label": "TLS 5432",
+      "variant": "default"
+    },
+    {
+      "id": "job-to-db",
+      "from": "job",
+      "to": "db",
+      "label": "TLS 5432",
+      "variant": "default",
+      "labelDy": 80
+    },
+    {
+      "id": "worker-to-db",
+      "from": "worker",
+      "to": "db",
+      "label": "TLS 5432",
+      "variant": "default"
+    },
+    {
+      "id": "api-to-storage",
+      "from": "api",
+      "to": "storage",
+      "label": "HTTPS 443",
+      "variant": "dashed"
+    },
+    {
+      "id": "api-to-secrets",
+      "from": "api",
+      "to": "secrets",
+      "label": "HTTPS 443",
+      "variant": "security",
+      "labelDy": 80
+    },
+    {
+      "id": "worker-to-secrets",
+      "from": "worker",
+      "to": "secrets",
+      "label": "HTTPS 443",
+      "variant": "security"
+    },
+    {
+      "id": "api-to-metrics",
+      "from": "api",
+      "to": "metrics",
+      "label": "HTTPS 443",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Proposed only",
+      "items": [
+        "No services provisioned or credentials configured.",
+        "WAF, domain, IP addresses and sizing are unknown."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Private tasks",
+      "items": [
+        "The API, worker and migration task share one image.",
+        "Each uses managed secrets and CloudWatch over HTTPS 443."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Release restrictions",
+      "items": [
+        "Live messages, payments and couriers are disabled.",
+        "Provider and release approvals are pending."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+# MedLoop RC4 engineering, 24 December 2026
+
+## Active implementation priority
+
+The latest implementation adds private administrator provisioning, a transactional mail grant check before SMTP delivery, conservative handling of uncertain provider responses, daily backup and minute-level alert timers, and a 22-resource AWS CloudFormation proposal. Source lint, frontend production build, asset checks and three focused operational adapter tests passed. The proposal parsed locally. The final PostgreSQL regression run passed all 68 collected tests in 205.78 seconds. The three new operational adapter tests passed separately after the final atomic-spool adjustment in 2.88 seconds.
+
+The release image rescan completed. It retains 1 critical and 94 high findings. Its CycloneDX inventory is stored outside the project in the private Windows temporary scan directory. The security release gate remains blocked. Installation of timers, cloud provisioning, approved provider credentials, live patient contact routing and professional approvals remain outstanding.
+
+The implementation pass now includes queued SMTP account mail, managed provider HTTP transports, a CloudFormation proposal with separate migration/API/worker tasks, operational alert delivery and Linux backup/alert schedules. Migrations 009–011 add backup, account mail and alert records. The new implementation awaits the final verification pass. External activation still requires verified credentials, provider approvals and deployment authorisation. Real patient messaging routing, contact verification with an approved provider and target infrastructure execution remain externally dependent.
+
+The user requested completion of the remaining implementation before the next verification cycle. Repeated regression, performance and browser runs are paused during this implementation pass. The incomplete work includes production provider routing and callbacks, approved account mail, target infrastructure configuration, backup scheduling and external alert delivery. Provider credentials, deployment authorisation and professional approvals remain external dependencies.
+
+Added a private initial administrator provisioning command with mandatory factors, approved-organisation checks and a governance entry. This addition is implemented and awaits the final verification cycle. It closes the gap between organisation approval and provisioning the first authorised organisation administrator.
+
+Added migration 009 and an operational backup command with exclusive archive creation, external storage, checksum sidecars and persisted completion status. The operator guide covers scheduling and retention ownership. Migration 009 and this command await the final verification pass.
+
+## Verification update, 25 December
+
+Migrations 007 and 008 are applied in the local training instance on port 8003. RC4 adds independent organisation review, scoped membership and partner management, an assisted patient workflow, batch reservation, carrier assignment, settlement history and provider contracts. The React production build and locked Python image built successfully. The runtime image user is `medloop`.
+
+The latest full PostgreSQL run passed 67 tests in 594.74 seconds. The focused staging TLS and production-lock test passed separately. Chromium passed the homepage, clinic, pharmacy, dispatch and two administrator roles at widths 390, 768, 820, 1024, 1366, 1440 and 1920 pixels. The interactive local and AWS diagrams passed Archify validation. The visible browser resumed at pharmacy review after the first upload waiter timed out. The database confirmed version 1 was saved and in review.
+
+The restore drill upgraded two fictional organisations twice, restored the upgraded database in 15.56 seconds and restored the legacy rollback point in 5.11 seconds. Stock, prescription digest, versions, stock holds, pending jobs and order history matched. The first release-image scan timed out. The updated advisory scan against the existing training image completed.
+
+The local workload read 80 directory pages from 1,000 synthetic records with four concurrent callers. Median/P95/P99 were 40.21/126.53/246.14 ms. Eight worker calls with two concurrent callers took 2.125 seconds, with 100 simulated deliveries recorded once. Both workloads reported zero errors. These figures measure code paths on this Windows machine with test load, without a network or production sizing conclusion.
+
+The current advisory database dated 24 December identified 1 critical and 94 high findings in the training image. npm audit found no vulnerabilities. The PyPI audit reported CVE-2026-137940 in Pillow 13.0.0 with no fix listed. The production gate remains closed. [Acceptance evidence](acceptance/rc4.md) · [Security findings](acceptance/rc4-security.csv) · [Release operations](docs/release-operations.md).
+
+Baseline rerun completed. 58 tests passed in 321.38 seconds on fresh PostgreSQL. Port 8003 passed API, heartbeat and four container logging checks. Migration 007 and staff screens implemented. Original 58 tests passed again in 53.52 seconds. Production build and asset checks passed. New test cases in verification. The two source manifests matched RC3 f402a965307335e12cf3f6ae1a453aab9b7ebcd4083ca024cbe9438bad6d1898. The workspace has no Git metadata. Preserve migrations through 006, environment files, volumes and historical evidence.
+
+* Implemented and verified in preflight — six launcher, privacy and release checks, type check, Ruff and frontend formatting. Collected 58 tests. Recorded M01–M14 and A01–A06 passed their evidence check.
+* Implemented but unverified on the current environment — connected refill, checkpoint recovery, account activation and delivery. The previous walkthrough closed during a WhatsApp test code request.
+* Partial — staff-only organisational review, pharmacy access by assignment, stock movements, local backups and operations reporting.
+* Simulated — account mail, phone verification, outbound delivery, courier reports and cash collection.
+* Missing at baseline — organisation lifecycle, role administration, independent partner controls, batch receipts, provider contracts, deployment automation and multi-organisation restore evidence.
+* Externally blocked — provider approval, target validation and professional review. Production startup stays locked. The historical scan contains 85 package findings, 39 distinct CVEs and 32 packages. No current disposition inferred.
+
+Next prove baseline, test fail-closed permissions and add new migrations. No real data or external deployment.
+
+# MedLoop RC3 delivery updates, 20 December 2026
+
+Starting revision d93a0bbb158baedf1a2544111d9e83185c5f91426ded469ffaf956f0731fc262. Both report checkers passed before editing. The earlier dispatch path sent a generic account prompt and the local courier only recorded handover. The new [delivery workflow](DELIVERY.md) provides direct simulated updates. No live provider or independent Kannada review is available.
+
+The connected parcel checks passed in training. The first focused run exposed a D07 check that ran before reconciliation was due. The corrected test asserts the delay and advances only the fictional job. The clinic, pharmacy and dispatch keyboard checks passed at 390, 820 and 1440. Both private inboxes matched the expected content after the worker restart with no patient session or duplicate. Live channels, staging and production stay blocked.
+
+## Development diagnostics
+
+Verified and moved 19 historical build, database, suite, browser and dependency diagnostics to the user-local MedLoop logs archive with matching SHA-256 hashes. No acceptance evidence moved. The initial 43 evidence files and M01–M14 report have combined digest 746af2839d349ac51374940a36f81931402cb52f2ab4e2ec2783fab3da42adff.
+
+Console defaults, masking and real rollover passed. Two full runs each passed all 58 suite checks. Both frontend builds, bundle inspection and lint passed. Recreated the four existing training services on 8003. All nine table counts matched across restart. All four containers use a 5 MB limit with three backups. Read-only scan found zero diagnostic files with no skipped directories. Running API probes, access and recovery, four roles, M03, M05, M12, M13 upgrade twice and restore in both directions, partial return and quarantine passed.
+
+Verified revision f402a965307335e12cf3f6ae1a453aab9b7ebcd4083ca024cbe9438bad6d1898 in the source and running training folder. See [D01–D08 and regression evidence](acceptance/delivery.md), the [M01–M14 matrix](acceptance/results.json), [A01–A06](acceptance/access.json) and [logging instructions](DEVELOPMENT-LOGGING.md). The earlier account and RC2 sections below are historical. The current training instance is on 8003. Preserve existing volumes and do not replay seed-dependent checks there. Next release work needs independent Kannada and provider eligibility review as well as the unresolved RC2 security and target gates. No live channel or deployment was enabled.
+
+## Account access baseline
+
+RC2 manifest f4e9c416e9800d57206addcafbd03d447bd2829667faaaa7808df481d586a609 matched all shipped files. The recorded M01–M14 evidence check passed. Signed out at 127.0.0.1:8002, Chrome 390 and 1440 showed no staff application, activation or reset, and no lost-code help. Local passwords only. CLI provisioning and assigned clinic reissue already exist.
+
+Access revision d93a0bbb158baedf1a2544111d9e83185c5f91426ded469ffaf956f0731fc262. [A01–A06](acceptance/access.json) passed locally. 44 tests passed including 32 RC2 regressions. The isolated Docker project on port 8003 passed the account, four-role and M05 browser checks. After moving Request access above the mobile form, 16 signed-out layout and accessibility checks passed. See [account verification](ACCOUNT-ACCESS.md) for the review process, failed attempts, commands and remaining dependencies. Training mail only.
+
+The separate demo at http://127.0.0.1:8004/#staff passed the same 16 signed-out checks. RC2 remains on 8002. Next run `python tools/check_access.py --require-pass` before changing the tested revision. Validate authenticated operator provisioning and real tenant mapping before a staging rehearsal. No live messaging or deployment authorised.
+
+## RC2 evidence and independent release blockers
+
+The local demonstration is verified. Production startup is locked. No real data, live transport, external deployment or charges. Starting source manifest SHA-256 405C5B59743692243F08C25F3B354EF6086B82ED2EC6C17E220EEB4C0ED39E5E. Handoff arrived extracted without Git metadata.
+
+* 32 pytest checks passed against disposable PostgreSQL 18.4. All M01–M14 results, procedures and evidence are in [the matrix](acceptance/results.json) and [report](REPORT.md).
+* Fresh Windows Docker PG16.16 launch on 8002, restart persistence, two browser contexts for M05, live process restart during review, second timed cycle, partial handover and restricted quarantine passed. The working demo has the first offer available.
+* The Debian 13 API image still has 1 critical and 84 high scanner findings. [Findings](acceptance/evidence/image-scan.txt) and [target gates](OPERATIONS.md) remain open. Local simulation and a one-case restore cannot establish target readiness.
+
+Active follow-up is security triage. First rerun `python tools/check_acceptance.py --require-pass` and inspect the recorded libxml2 finding against the current base image. Queue an authorised staging restore with isolated credentials, then provider sandbox validation and qualified clinical, pharmacy, privacy and legal review. No external changes are authorised.
+
+To reproduce locally, use a fresh copy and `python tools/windows_check.py` with the [documented prerequisites](OPERATIONS.md). Keep existing .env files and volumes. Never run mutating browser scripts against shared records.

@@ -1,0 +1,114 @@
+{
+  "M01": {
+    "status": "passed",
+    "environment": "Local Windows Docker PostgreSQL 16 and Chrome",
+    "procedure": "python tools/windows_check.py",
+    "observed": "Windows launcher chose 8002 with both ports occupied. Stable secrets and delivered order after restart. Existing containers preserved.",
+    "evidence": "windows.txt",
+    "next_action": ""
+  },
+  "M02": {
+    "status": "passed",
+    "environment": "Local Windows native PostgreSQL 18.4",
+    "procedure": "python -m pytest -q test_safety.py -k m02",
+    "observed": "Two organisations, two patients, unassigned and revoked users and delivery role checked across directories, images, case details and decisions.",
+    "evidence": "pytest.txt",
+    "next_action": ""
+  },
+  "M03": {
+    "status": "passed",
+    "environment": "Local Windows Docker PostgreSQL 16 and Chrome",
+    "procedure": "python tools/restart_review.py",
+    "observed": "Declined upload rejected. Real API and worker restart after v2 upload. Approved once, duplicate resume rejected.",
+    "evidence": "browser.txt",
+    "next_action": ""
+  },
+  "M04": {
+    "status": "passed",
+    "environment": "Local Windows native PostgreSQL 18.4",
+    "procedure": "python -m pytest -q test_lifecycle.py -k m04",
+    "observed": "June fixture produced all three expected depletion and reminder dates, with only A offered on June 26. Early delivery advanced A to July 31.",
+    "evidence": "pytest.txt",
+    "next_action": ""
+  },
+  "M05": {
+    "status": "passed",
+    "environment": "Local Windows Docker PostgreSQL 16 and Chrome",
+    "procedure": "python tools/conflict.py",
+    "observed": "HTTP 409 and v2 queue after refresh. Orders and reservations zero, stock, audit and message counts identical.",
+    "evidence": "browser.txt",
+    "next_action": ""
+  },
+  "M06": {
+    "status": "passed",
+    "environment": "Local Windows native PostgreSQL 18.4",
+    "procedure": "python -m pytest -q test_lifecycle.py -k m06",
+    "observed": "Barrier-synchronised connections produced one order ID, debit and confirmation event. Exactly one buyer won the last pack.",
+    "evidence": "pytest.txt",
+    "next_action": ""
+  },
+  "M07": {
+    "status": "passed",
+    "environment": "Local Windows native PostgreSQL 18.4",
+    "procedure": "python -m pytest -q test_lifecycle.py -k m07",
+    "observed": "Changed price and unavailable slot rejected. Edited terms accepted. Concurrent pack lost to expiry and net stock delta zero.",
+    "evidence": "pytest.txt",
+    "next_action": ""
+  },
+  "M08": {
+    "status": "passed",
+    "environment": "Local Windows native PostgreSQL 18.4",
+    "procedure": "python -m pytest -q test_lifecycle.py -k m08",
+    "observed": "Failure and retry, then one of two packs handed over. Duplicate rejected. One INR 120 receipt, no silent return and unrelated item unchanged.",
+    "evidence": "pytest.txt",
+    "next_action": ""
+  },
+  "M09": {
+    "status": "passed",
+    "environment": "Local Windows native PostgreSQL 18.4",
+    "procedure": "python -m pytest -q test_lifecycle.py -k \"m09 or hold_resolution\". See also tools/returns.py on the separate Docker fixture.",
+    "observed": "Two ticks after withdrawal left one cancelled order, one owned hold and suppressed queued messages. Assigned pharmacist could quarantine returned packs without case details or restocking.",
+    "evidence": "pytest.txt",
+    "next_action": ""
+  },
+  "M10": {
+    "status": "passed",
+    "environment": "Local PostgreSQL 18.4 and simulated provider",
+    "procedure": "python -m pytest -q -k m10",
+    "observed": "Worker exited after claim. Recovered lease, one simulated inbox effect, reconciled timeout, bounded retries, dead letter replay, deduplicated signed STOP and monotone receipt status.",
+    "evidence": "pytest.txt",
+    "next_action": ""
+  },
+  "M11": {
+    "status": "passed",
+    "environment": "Local Windows native PostgreSQL 18.4",
+    "procedure": "python -m pytest -q test_lifecycle.py -k m11",
+    "observed": "Both languages followed deterministic menu and clinical handoff. Cross-order token and repeated confirmation rejected. Intended evening change committed.",
+    "evidence": "pytest.txt",
+    "next_action": ""
+  },
+  "M12": {
+    "status": "passed",
+    "environment": "Local Windows Docker PostgreSQL 16 and Chrome",
+    "procedure": "python tools/windows_check.py then Get-Content -Raw tools/second_cycle.py | docker compose exec -T api python -",
+    "observed": "First INR 120 delivery in browser, second via service with controlled clock. Two deliveries, cycle 3, B unchanged supply, two reminders and no reservation.",
+    "evidence": "browser.txt",
+    "next_action": ""
+  },
+  "M13": {
+    "status": "passed",
+    "environment": "Local Windows native PostgreSQL 18.4",
+    "procedure": "python tools/drill.py",
+    "observed": "Isolated upgrade and rerun, custom-format restore and legacy rollback. One case, stock, image digest, hold, version and pending work matched.",
+    "evidence": "recovery.txt",
+    "next_action": ""
+  },
+  "M14": {
+    "status": "passed",
+    "environment": "Local Windows Python and Vite",
+    "procedure": "python -m pytest -q -k m14 then npm.cmd run build and node tools/bundle_check.mjs",
+    "observed": "Unsafe settings and seeding refused. Non-training build has no tested shortcut or credential markers. Live release disabled.",
+    "evidence": "build.txt",
+    "next_action": ""
+  }
+}

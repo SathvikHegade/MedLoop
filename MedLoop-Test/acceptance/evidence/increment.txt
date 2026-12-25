@@ -1,0 +1,7 @@
+Development run, disposable PostgreSQL 18.4 on Windows with Tesseract 5.5.4 via tesserocr. Python 3.12.10.
+python -m pytest -q --tb=short
+....................                                                     [100%]
+20 passed in 21.50s
+Assertions are in test_app.py, test_lifecycle.py and test_safety.py.
+Separate earlier focused run with unchanged starter tests plus test_safety.py: 13 passed in 11.95s.
+Both Vite builds passed. Production JS scan for DEMO_SECRET, #simulator, patient simulator and launcher keyboard shortcuts returned no matches. Docker verification and production gate tests pending at this increment.

@@ -1,0 +1,485 @@
+"""D01–D08. Local fictional recipients only, never a real phone network."""
+
+import json
+import secrets
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from threading import Barrier
+
+import pytest
+from fastapi.testclient import TestClient
+
+import delivery_channels as jobs
+import delivery_contacts as contacts
+from app import app
+from db import account, connect
+from delivery_api import sign
+from delivery_text import AREAS, COPY, compose, segments, stamp
+from service import tick
+from test_app import client, secret
+from test_lifecycle import END, rows
+from test_lifecycle import case as case
+
+
+def test_d02_default_off(case):
+    x = case.new()
+    clinic = client(case.tenant + "clinic")
+    info = clinic.get(f"/api/{x.p}/details").json()
+    assert "delivery_contact" in info
+    assert not info["delivery_contact"]["sms"] and not info["delivery_contact"]["whatsapp"]
+    assert rows("select messaging from patients where id=%s", x.p)[0]["messaging"]
+
+
+PHONE = "+910000000042"
+
+
+def configuration(monkeypatch, path):
+    monkeypatch.setenv("DELIVERY_PRIVATE_DIR", str(path))
+    for ch in contacts.CHANNELS:
+        monkeypatch.setenv("DELIVERY_" + ch.upper(), "simulate")
+
+
+@pytest.fixture(autouse=True)
+def private(monkeypatch, tmp_path):
+    configuration(monkeypatch, tmp_path)
+
+
+def signed(login=None):
+    c = TestClient(
+        app,
+        base_url="https://testserver",
+        headers={"x-medloop": "1"},
+        client=(secrets.token_hex(8), 123),
+    )
+    if login:
+        assert c.post("/api/login", json={"login": login, "secret": secret}).status_code == 200
+    return c
+
+
+def begin(c, x, channel, rev, phone=PHONE):
+    return c.post(
+        f"/api/parcel/contacts/{x.p}/start",
+        json=dict(mobile=phone, requested=True, channel=channel, revision=rev),
+    )
+
+
+def proof(c, x, ch, rev, t, phone=PHONE):
+    code = (contacts.directory() / (contacts.route(t, phone) + "." + ch)).read_text()
+    return c.post(f"/api/parcel/contacts/{x.p}/verify", json={"code": code, "revision": rev})
+
+
+def permissions(case, x, channels, lang="English", phone=PHONE):
+    clinic = signed(case.tenant + "clinic")
+    rev = clinic.get(f"/api/{x.p}/details").json()["delivery_contact"]["revision"]
+    for ch in channels:
+        result = begin(clinic, x, ch, rev, phone)
+        assert result.status_code == 200
+        ok = proof(clinic, x, ch, result.json()["revision"], case.tenant, phone)
+        assert ok.status_code == 200
+        rev = ok.json()["revision"]
+    if channels:
+        reply = clinic.post(
+            f"/api/parcel/contacts/{x.p}/choices",
+            json=dict(
+                language=lang, sms="sms" in channels, whatsapp="whatsapp" in channels, revision=rev
+            ),
+        )
+        assert reply.is_success
+        return reply.json()
+
+
+def packed(case, enabled=("sms", "whatsapp"), packs=1):
+    x = case.new()
+    tick()
+    permissions(case, x, enabled)
+    if packs == 2:
+        x.item("edit", quantity=2, slot="Evening")
+    o = x.item()
+    x.act("pharmacy", "pack", order=o, text="Synthetic", expiry=END)
+    return x, o, rows("select ref from parcels where order_id=%s", o)[0]["ref"]
+
+
+def info(ref):
+    return rows("select * from parcels where ref=%s", ref)[0]
+
+
+def cmd(c, ref, action, **kw):
+    return c.post(
+        "/api/parcel/dispatch/" + ref, json=dict(action=action, expected=info(ref)["latest"], **kw)
+    )
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def observation(area="Domlur", minutes=1, delay=False):
+    n = now()
+    return dict(
+        area=area,
+        observed=(n - timedelta(minutes=minutes)).isoformat(),
+        eta=(n + timedelta(minutes=22)).isoformat(),
+        delayed=delay,
+    )
+
+
+def messages(ref):
+    return rows(
+        """select i.* from parcel_inbox i join outbox b on i.job=b.id where b.parcel_ref=%s order by job""",
+        ref,
+    )
+
+
+def states(ref):
+    return {
+        r["channel"]: r["state"]
+        for r in rows("select channel,state from outbox where parcel_event=%s", info(ref)["latest"])
+    }
+
+
+def hook(t, provider, data, bad=False):
+    raw = json.dumps(data).encode()
+    ts = str(int(time.time()))
+    desk = t + "ops" if provider == "courier" else ""
+    headers = {
+        "x-tenant": t,
+        "x-desk": desk,
+        "x-sent-at": ts,
+        "x-signature": "bad" if bad else sign(t, provider, ts, raw, desk),
+    }
+    return signed().post("/api/parcel/hooks/" + provider, headers=headers, content=raw)
+
+
+def payload(**kw):
+    return dict(event_id=secrets.token_hex(10), occurred=now().isoformat(), **kw)
+
+
+def test_d01_two_direct_updates(case):
+    x, o, ref = packed(case)
+    jobs.drain()
+    assert len(messages(ref)) == 2
+    assert all("Ready for collection" in m["content"] for m in messages(ref))
+    ops = signed(case.tenant + "ops")
+    report = observation()
+    assert cmd(ops, ref, "dispatch", report=report).is_success
+    assert states(ref) == {"sms": "queued", "whatsapp": "queued"}
+    jobs.drain()
+    sent = messages(ref)[-2:]
+    assert {m["channel"] for m in sent} == {"sms", "whatsapp"}
+    assert sent[0]["content"] == sent[1]["content"]
+    for s in (
+        ref,
+        "Domlur",
+        stamp(datetime.fromisoformat(report["observed"])),
+        stamp(datetime.fromisoformat(report["eta"])),
+    ):
+        assert s in sent[0]["content"]
+    assert not rows("select id from outbox where parcel_ref=%s and body<>''", ref)
+    assert not rows("select 1 from sessions where patient=%s", x.p)
+    assert not rows("select 1 from delivery_contacts where route=%s", PHONE)
+
+
+def test_d02_eligibility(case):
+    for selected in [[], ["sms"], ["whatsapp"]]:
+        x, o, ref = packed(case, selected)
+        jobs.drain()
+        assert [m["channel"] for m in messages(ref)] == selected
+    x, o, ref = packed(case)
+    clinic = signed(case.tenant + "clinic")
+    rev = contacts_rev(x)
+    response = begin(clinic, x, "sms", rev, PHONE[:-1] + "3")
+    assert response.is_success
+    rev = response.json()["revision"]
+    assert not response.json()["sms"] and not response.json()["whatsapp"]
+    assert (
+        clinic.post(
+            f"/api/parcel/contacts/{x.p}/choices",
+            json=dict(language="English", sms=True, whatsapp=False, revision=rev),
+        ).status_code
+        == 409
+    )
+    jobs.drain()
+    assert not messages(ref)
+    assert set(states(ref).values()) == {"suppressed"}
+    roll = payload(mobile=PHONE, command="STOP")
+    assert hook(case.tenant, "sms", roll).is_success
+    assert hook(case.tenant, "sms", roll).json() == "duplicate"
+    assert not rows("select 1 from delivery_contacts where tenant=%s and sms", case.tenant)
+    assert rows("select 1 from delivery_contacts where tenant=%s and whatsapp", case.tenant)
+
+
+def contacts_rev(x):
+    return rows("select revision from delivery_contacts where patient=%s", x.p)[0]["revision"]
+
+
+def test_d02_otp_and_withdrawal(case):
+    x = case.new()
+    clinic = signed(case.tenant + "clinic")
+    r = begin(clinic, x, "sms", 0)
+    rev = r.json()["revision"]
+    url = f"/api/parcel/contacts/{x.p}/verify"
+    actual = (contacts.directory() / (contacts.route(case.tenant, PHONE) + ".sms")).read_text()
+    wrong = "111111" if actual != "111111" else "222222"
+    for _ in range(5):
+        assert clinic.post(url, json=dict(revision=rev, code=wrong)).status_code == 400
+    assert proof(clinic, x, "sms", rev, case.tenant).status_code == 400
+    rev = begin(clinic, x, "sms", rev).json()["revision"]
+    rows("update delivery_contacts set deadline=now() where patient=%s returning revision", x.p)
+    assert proof(clinic, x, "sms", rev, case.tenant).status_code == 400
+    rev = begin(clinic, x, "sms", rev).json()["revision"]
+    assert begin(clinic, x, "sms", rev).status_code == 429
+    y, o, ref = packed(case, ["whatsapp"])
+    y.act("patient", "withdraw")
+    jobs.drain()
+    assert messages(ref) == [] and states(ref) == {"whatsapp": "suppressed"}
+
+
+def test_d03_boundaries(case):
+    x, o, ref = packed(case)
+    with connect() as c:
+        for t, role, prefix in [
+            ("OtherDelivery", "ops", "foreign"),
+            (case.tenant, "ops", "unassigned"),
+            (case.tenant, "pharmacy", "unrelated"),
+        ]:
+            account(c, t, role, prefix, secret)
+    for name in (
+        "foreign",
+        "unassigned",
+        "unrelated",
+        case.tenant + "pharmacy",
+        case.tenant + "clinic",
+    ):
+        c = signed(name)
+        assert cmd(c, ref, "dispatch").status_code in (403, 404)
+        if name in ("foreign", "unassigned", "unrelated"):
+            assert ref not in c.get("/api/work").text
+            assert c.get(f"/api/{x.p}/details").status_code in (403, 404)
+    op = signed(case.tenant + "ops")
+    item = op.get("/api/work").json()["orders"][0]
+    assert not set(item) & {"patient", "version", "sku", "amount", "name", "phone", "reason"}
+    assert begin(op, x, "sms", contacts_rev(x)).status_code == 403
+    rows("update delivery_partners set active=false where tenant=%s returning desk", case.tenant)
+    assert cmd(op, ref, "dispatch").status_code == 404
+    assert not op.get("/api/work").json()["orders"]
+    ph = signed(case.tenant + "pharmacy")
+    assert ph.get(f"/api/{x.p}/details").status_code == 404
+    jobs.drain()
+    assert not messages(ref) and set(states(ref).values()) == {"suppressed"}
+
+
+def test_d04_replay_and_workers(case):
+    x, o, ref = packed(case)
+    t = case.tenant
+    scan = payload(shipment=ref, action="dispatch", sequence=1, report=observation())
+    assert hook(t, "courier", scan, True).status_code == 403
+    assert hook(t, "courier", scan).json() == "recorded"
+    assert hook(t, "courier", scan).json() == "duplicate"
+    latest = info(ref)["latest"]
+    second = payload(
+        shipment=ref,
+        action="report",
+        sequence=3,
+        report={**scan["report"], "observed": now().isoformat()},
+    )
+    assert hook(t, "courier", second).json() == "recorded"
+    older = payload(shipment=ref, action="report", sequence=2, report=observation("Ulsoor"))
+    assert hook(t, "courier", older).json() == "ignored"
+    assert info(ref)["latest"] == latest
+    gate = Barrier(2)
+
+    def worker(_):
+        gate.wait(timeout=10)
+        jobs.drain()
+
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(worker, range(2)))
+    jobs.drain()
+    assert len(messages(ref)) == 2
+    ops = signed(t + "ops")
+    update = observation("Ulsoor", minutes=0)
+    assert cmd(ops, ref, "report", report=update).is_success
+    jobs.drain()
+    assert len(messages(ref)) == 4
+    for _ in range(2):
+        assert cmd(ops, ref, "report", report={**update, "delayed": True}).is_success
+        jobs.drain()
+    assert len(messages(ref)) == 6
+    assert cmd(
+        ops,
+        ref,
+        "report",
+        report={**update, "delayed": True, "eta": (now() + timedelta(minutes=38)).isoformat()},
+    ).is_success
+    jobs.drain()
+    assert len(messages(ref)) == 8
+    assert not rows("select id from outbox where parcel_ref=%s and state='queued'", ref)
+
+
+def test_d05_privacy_times_and_segments(monkeypatch):
+    n = datetime(2026, 12, 20, 18, 32, tzinfo=timezone.utc)
+    ref = "ML-FA69EE420002"
+    for lang in ("English", "Kannada"):
+        for kind in COPY:
+            for area in AREAS:
+                body = compose(
+                    ref,
+                    kind,
+                    lang,
+                    area,
+                    n - timedelta(minutes=5),
+                    n + timedelta(minutes=25),
+                    "courier",
+                    n,
+                )
+                assert body.startswith("MedLoop " + ref)
+                assert not any(
+                    text in body.lower()
+                    for text in (
+                        "http",
+                        "medicine",
+                        "patient",
+                        "doctor",
+                        "pharmacy",
+                        "₹",
+                        "account",
+                        "code",
+                        "@",
+                        "+91",
+                    )
+                )
+                assert segments(body) <= (1 if lang == "English" else 3)
+        missing = compose(ref, "dispatch", lang, None, None, None, None, n)
+        assert ("unavailable" if lang == "English" else "ಲಭ್ಯವಿಲ್ಲ") in missing
+        for age, eta in [(16, 12), (3, -1)]:
+            text = compose(
+                ref,
+                "dispatch",
+                lang,
+                "Domlur",
+                n - timedelta(minutes=age),
+                n + timedelta(minutes=eta),
+                "courier",
+                n,
+            )
+            assert "arrival" not in text and "ಆಗಮನ" not in text
+    text = compose(
+        ref,
+        "dispatch",
+        "English",
+        "Domlur",
+        n - timedelta(minutes=5),
+        n + timedelta(minutes=25),
+        "courier",
+        n,
+    )
+    assert "20/12 23:57 IST" in text and "21/12 00:27 IST" in text
+    monkeypatch.setenv("DELIVERY_COURIER_FRESH_MINUTES", "4")
+    assert "arrival" not in compose(
+        ref,
+        "dispatch",
+        "English",
+        "Domlur",
+        n - timedelta(minutes=5),
+        n + timedelta(minutes=25),
+        "courier",
+        n,
+    )
+
+
+def test_d05_invalid_report(case):
+    x, o, ref = packed(case)
+    ops = signed(case.tenant + "ops")
+    for override in (
+        {"area": "Full address"},
+        {"lat": 2},
+        {"observed": now().replace(tzinfo=None).isoformat()},
+        {"observed": (now() + timedelta(minutes=1)).isoformat()},
+        {"eta": (now() - timedelta(seconds=1)).isoformat()},
+    ):
+        assert cmd(ops, ref, "dispatch", report={**observation(), **override}).status_code == 422
+    assert info(ref)["state"] == "Packed"
+
+
+def test_d06_terminal_and_hold(case):
+    x, o, ref = packed(case, packs=2)
+    ops = signed(case.tenant + "ops")
+    assert cmd(ops, ref, "dispatch", report=observation()).is_success
+    seen = info(ref)["seen"]
+    assert cmd(ops, ref, "fail").is_success
+    jobs.drain()
+    assert len(messages(ref)) == 2 and "unsuccessful" in messages(ref)[0]["content"]
+    assert cmd(ops, ref, "report", report=observation()).status_code == 409
+    assert cmd(ops, ref, "retry").is_success
+    assert info(ref)["seen"] == seen
+    assert cmd(ops, ref, "partial").is_success
+    jobs.drain()
+    assert "Partial delivery" in messages(ref)[-1]["content"]
+    assert rows("select units,state from parcels where parent=%s", ref) == [
+        dict(units=1, state="On hold")
+    ]
+    for final in ("deliver", "cancel_parcel", "recall"):
+        y, order, parcel = packed(case, ["sms"] if final != "recall" else ["whatsapp"])
+        assert cmd(ops, parcel, "dispatch").is_success
+        if final == "recall":
+            y.act("clinic", "recall", text="Test")
+        else:
+            assert cmd(ops, parcel, final).is_success
+            assert cmd(ops, parcel, final).status_code == 409
+        jobs.drain()
+        assert cmd(ops, parcel, "report", report=observation()).status_code == 409
+        assert len(messages(parcel)) == (0 if final == "recall" else 1)
+        if final != "recall":
+            assert ("Delivered." if final == "deliver" else "Cancelled.") in messages(parcel)[0][
+                "content"
+            ]
+
+
+def test_d07_provider_and_receipts(case, monkeypatch):
+    x, o, ref = packed(case)
+    initial = (case.stock(), x.items())
+    providers = {"sms": jobs.SMS("timeout"), "whatsapp": jobs.WhatsApp("transient")}
+    jobs.drain(providers)
+    assert states(ref) == {"sms": "unknown", "whatsapp": "retry"}
+    assert rows(
+        "update outbox set due_at=now() where parcel_ref=%s and state='unknown' and due_at>now() returning id",
+        ref,
+    )
+    jobs.drain(providers)
+    assert states(ref)["sms"] == "simulated" and len(messages(ref)) == 1
+    for _ in range(3):
+        rows(
+            "update outbox set due_at=now() where parcel_ref=%s and state='retry' returning attempts",
+            ref,
+        )
+        jobs.drain(providers)
+    assert states(ref)["whatsapp"] == "failed"
+    assert signed(case.tenant + "clinic").get("/api/work").json()["delivery_review"]
+    assert initial == (case.stock(), x.items())
+    mid = messages(ref)[0]["message_id"]
+    receipt = payload(message_id=mid, status="delivered")
+    assert hook(case.tenant, "sms", receipt, True).status_code == 403
+    assert hook("other", "sms", receipt).json() == "ignored"
+    assert hook(case.tenant, "whatsapp", receipt).json() == "ignored"
+    assert hook(case.tenant, "sms", receipt).json() == "recorded"
+    assert hook(case.tenant, "sms", receipt).json() == "duplicate"
+    assert hook(case.tenant, "sms", payload(message_id=mid, status="failed")).json() == "ignored"
+    assert states(ref)["sms"] == "delivered" and info(ref)["state"] == "Packed"
+    x.act("ops", "dispatch", order=o)
+    jobs.drain({"sms": jobs.SMS("accepted"), "whatsapp": jobs.WhatsApp(approved=False)})
+    assert states(ref) == {"sms": "accepted", "whatsapp": "failed"}
+    x.act("ops", "deliver", order=o)
+    monkeypatch.setenv("DELIVERY_SMS", "off")
+    jobs.drain({"sms": jobs.SMS(), "whatsapp": jobs.WhatsApp("permanent")})
+    assert states(ref) == {"sms": "suppressed", "whatsapp": "failed"}
+
+
+def test_d08_no_live(monkeypatch):
+    from settings import validate
+
+    for mode in ("training", "test", "staging", "production"):
+        monkeypatch.setenv("MEDLOOP_MODE", mode)
+        monkeypatch.setenv("DELIVERY_SMS", "live")
+        with pytest.raises(RuntimeError):
+            validate()

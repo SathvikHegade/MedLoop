@@ -1,0 +1,463 @@
+import React, { useState, useEffect, useRef } from "react";
+import {
+  Menu,
+  X,
+  ArrowUpRight,
+  ArrowRight,
+  ArrowDown,
+  ArrowUp,
+  RotateCcw,
+  Check,
+  Clock3,
+  Plus,
+  Minus,
+  Pause,
+  CalendarDays,
+} from "lucide-react";
+
+const links = [
+  ["How it works", "#workflow"],
+  ["Refill demo", "#refill"],
+  ["FAQs", "#questions"],
+];
+const faq = [
+  [
+    "Do I need a MedLoop account as a patient?",
+    "Your clinic can help you choose delivery updates by SMS or eligible WhatsApp messages. Read the update directly on your phone. This training example uses simulated messages.",
+  ],
+  [
+    "Will a reminder automatically place an order?",
+    "No. A reminder is an invitation to review one item. If you don’t confirm, no order is placed. You can ask for another reminder in seven days or pause the item.",
+  ],
+  [
+    "What if my medicines run out on different days?",
+    "Each medicine has its own estimated run-out date. A delivery changes the estimate for the item you received. The other dates stay the same.",
+  ],
+  [
+    "Who checks my prescription?",
+    "A pharmacist compares the details with the original prescription. If any instructions are unclear, the clinic receives a request for clarification.",
+  ],
+  [
+    "What happens when my prescription expires?",
+    "The demo sends a follow-up notice ten days before the recorded expiry date. Once it expires, further refill requests are held for review.",
+  ],
+];
+const steps = [
+  [
+    "At the clinic",
+    "After you give consent, the clinic shares your prescription with a pharmacist for review.",
+  ],
+  [
+    "Before you run out",
+    "Five days before each medicine is due to run out, you can confirm, pause or delay its refill.",
+  ],
+  [
+    "At your door",
+    "The pharmacy packs the items you confirm. Once they arrive, MedLoop updates your next reminder.",
+  ],
+];
+function Mark() {
+  return (
+    <svg
+      className="mark"
+      width="44"
+      height="44"
+      viewBox="0 0 44 44"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M29 15V9a7 7 0 1 0-14 0v6H9a7 7 0 0 0 0 14h6v6a7 7 0 0 0 14 0v-6h6a7 7 0 0 0 0-14h-6C19 15 15 20 15 29m0-14c8 0 14 5 14 14" />
+    </svg>
+  );
+}
+function Brand() {
+  return (
+    <a className="brand" href="#home" aria-label="MedLoop home">
+      <Mark />
+      MedLoop
+    </a>
+  );
+}
+function Drawing({ n }) {
+  return (
+    <svg
+      viewBox="0 0 104 80"
+      className="sketch"
+      stroke="currentColor"
+      aria-hidden="true"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+    >
+      {n === 0 ? (
+        <>
+          <path d="M3 70h96M15 70V18h47v52m0-39h22v39M12 18h53v-6H12zm50 13h25v-5H62" />
+          <path
+            d="M34 25h8v7h7v8h-7v7h-8v-7h-7v-8h7z"
+            fill="currentColor"
+            stroke="none"
+          />
+          <path d="M28 70V54h20v16m-10 0V54M23 54h30m16-14h8m-8 8h8m-8 8h8M9 70V58m0 7c-9-3-7-17 0-21 7 5 9 18 0 21zm82 5V59m0 5c-7-4-6-13 0-17 6 4 8 14 0 17Z" />
+        </>
+      ) : n === 1 ? (
+        <>
+          <rect x="23" y="6" width="39" height="65" rx="7" />
+          <path d="M34 6l2 4h13l2-4M37 65h11M16 72h68" />
+          <path
+            d="M50 16h33a5 5 0 0 1 5 5v15a5 5 0 0 1-5 5H61l-9 7v-7h-2a5 5 0 0 1-5-5V21a5 5 0 0 1 5-5z"
+            fill="var(--page)"
+          />
+          <path d="M55 25h23M55 32h15m23-16 5-4M87 9l2-5m4 19h7" />
+          <circle cx="34" cy="48" r="13" fill="var(--accent)" />
+          <path d="m28 48 4 4 8-9" stroke="var(--page)" strokeWidth="2.8" />
+        </>
+      ) : (
+        <>
+          <path d="M5 71h94M9 71V23l23-15 21 13m-49 0L32 3l24 15M16 70V32h19v33m-4-16v3M8 65h30m-16-41h8" />
+          <path d="m42 38 25-11 26 11v23L68 72 42 61z" fill="var(--page)" />
+          <path
+            d="m42 38 26 11 25-11M68 49v23M54 33l26 11v10l6-3V41L60 30z"
+            fill="var(--accent)"
+          />
+          <path d="m54 49 0 10m-5-7 10 4" strokeWidth="3.2" />
+          <path d="M76 22v-8m6 10 6-7m1 12 8-3" />
+        </>
+      )}
+    </svg>
+  );
+}
+export function Nav({ children, action, demo = false }: any) {
+  const [open, set] = useState(false),
+    trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <nav
+      className="nav wrap"
+      aria-label="Main navigation"
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") {
+          set(false);
+          trigger.current?.focus();
+        }
+      }}
+      onClick={(e) => {
+        if ((e.target as Element).closest("a")) set(false);
+      }}
+    >
+      <Brand />
+      <button
+        ref={trigger}
+        className="menu light"
+        aria-controls="navigation"
+        aria-expanded={open}
+        onClick={() => set(!open)}
+      >
+        {open ? <X /> : <Menu />} Menu
+      </button>
+      <div
+        id="navigation"
+        data-open={open}
+        onClick={(e) => {
+          if ((e.target as Element).closest("button,a") && open) {
+            trigger.current?.focus();
+            set(false);
+          }
+        }}
+      >
+        {children ||
+          links.map(([t, u]) => (
+            <a key={u} href={u}>
+              {t}
+            </a>
+          ))}
+        {action || (
+          <a href={demo ? "#directory" : "#staff"} className="btn">
+            {demo ? "Staff preview" : "Staff sign in"} <ArrowUpRight />
+          </a>
+        )}
+      </div>
+    </nav>
+  );
+}
+
+export const drugs = [
+  {
+    name: "Medicine A",
+    days: 30,
+    reminder: "26 June",
+    end: "1 July",
+    later: "3 July",
+  },
+  {
+    name: "Medicine B",
+    days: 45,
+    reminder: "11 July",
+    end: "16 July",
+    later: "18 July",
+  },
+  {
+    name: "Medicine C",
+    days: 90,
+    reminder: "25 August",
+    end: "30 August",
+    later: "1 September",
+  },
+];
+function Refill({ plan, setPlan, demo }) {
+  const [index, select] = useState(0);
+  const response = useRef<HTMLDivElement>(null);
+  const d = drugs[index];
+  const choice = plan[index] || "";
+  function choose(next: string) {
+    setPlan((previous) =>
+      drugs.map((_, i) => (i === index ? next : previous[i])),
+    );
+    response.current?.focus({ preventScroll: true });
+  }
+  function reset() {
+    select(0);
+    setPlan([]);
+    response.current?.focus({ preventScroll: true });
+  }
+  return (
+    <section id="refill" tabIndex={-1} className="refill alt">
+      <div className="wrap section spread">
+        <div>
+          <span className="kicker">Interactive example</span>
+          <h2>
+            Three medicines.
+            <br />
+            Three refill dates.
+          </h2>
+          <p>
+            Imagine you collected three medicines on 1 June. Choose one to see
+            when its reminder arrives.
+          </p>
+          <p className="note">
+            {demo ? (
+              <>
+                Try a choice, then find Anu Rao in the{" "}
+                <a href="#directory">staff preview</a> to see what changes.
+              </>
+            ) : (
+              "This example uses fictional items. Your choices stay on this page."
+            )}
+          </p>
+        </div>
+        <div className="calendar">
+          <div className="ruler">
+            <span>Supply from 1 June</span>
+            <span>Estimated run-out</span>
+          </div>
+          <div role="group" aria-label="Select an example medicine">
+            {drugs.map((item, i) => (
+              <button
+                className="sample"
+                key={i}
+                aria-pressed={i === index}
+                onClick={() => select(i)}
+              >
+                <span>{item.name}</span>
+                <span className={"track length" + i}>
+                  <span>{item.days} days</span>
+                </span>
+                <span>{item.end}</span>
+              </button>
+            ))}
+          </div>
+          <div
+            className="response"
+            aria-live="polite"
+            aria-atomic="true"
+            ref={response}
+            tabIndex={-1}
+          >
+            {choice === "" ? (
+              <>
+                <div className="stamp">
+                  <CalendarDays />
+                  {d.reminder} reminder
+                </div>
+                <h3>Refill {d.name}?</h3>
+                <p>
+                  You have about five days of this medicine left. The other two
+                  stay on their own schedules.
+                </p>
+                <div className="choices">
+                  <button onClick={() => choose("confirmed")}>
+                    Confirm refill <Check />
+                  </button>
+                  <button className="light" onClick={() => choose("later")}>
+                    Remind in 7 days
+                  </button>
+                  <button className="light" onClick={() => choose("paused")}>
+                    Pause
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="stamp">
+                  {choice === "confirmed" ? (
+                    <Check />
+                  ) : choice === "paused" ? (
+                    <Pause />
+                  ) : (
+                    <Clock3 />
+                  )}{" "}
+                  {d.reminder} · Example only
+                </div>
+                <h3>
+                  {d.name}{" "}
+                  {choice === "confirmed"
+                    ? "confirmed"
+                    : choice === "paused"
+                      ? "paused"
+                      : "reminder deferred"}
+                </h3>
+                <p>
+                  {choice === "confirmed"
+                    ? "The pharmacy would now review this request and reserve a pack. No real order has been placed."
+                    : choice === "paused"
+                      ? "Reminders for this item would stop until you resume them. The other items are unchanged."
+                      : `The next reminder would arrive on ${d.later}, two days after the estimated run-out date. No order has been placed.`}
+                </p>
+                <div className="choices">
+                  <button onClick={() => choose("")}>
+                    {choice === "paused"
+                      ? "Resume reminders"
+                      : "Try another choice"}
+                  </button>
+                  <button className="light" onClick={reset}>
+                    <RotateCcw />
+                    Reset demo
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+export function Landing({ hash, plan, setPlan, demo }) {
+  useEffect(() => {
+    const el = document.getElementById(hash.slice(1));
+    if (el) {
+      el.focus({ preventScroll: true });
+      el.scrollIntoView();
+    } else window.scrollTo(0, 0);
+  }, [hash]);
+  return (
+    <div className="site" id="home" tabIndex={-1}>
+      <a href="#overview" className="skip">
+        Skip to content
+      </a>
+      <Nav demo={demo} />
+      <main>
+        <header id="overview" tabIndex={-1} className="band masthead">
+          <div className="headline">
+            <div className="kicker">For patients and care teams</div>
+            <h1>
+              Medicine refills, <br />
+              from clinic to doorstep.
+            </h1>
+            <p>
+              Get a reminder before you run out. Choose the items you need, and
+              your pharmacy prepares them for delivery.
+            </p>
+            <div className="actions">
+              <a className="btn" href="#refill">
+                Try a sample refill <ArrowRight />
+              </a>
+              <a className="btn light" href="#workflow">
+                How it works <ArrowDown />
+              </a>
+            </div>
+          </div>
+          <div className="imageFrame">
+            <img
+              src={new URL("./medloop-delivery.webp", import.meta.url).href}
+              className="delivery-photo"
+              alt="A MedLoop courier hands a medicine parcel to an older man at his front door."
+              width="1536"
+              height="2048"
+              fetchPriority="high"
+            />
+          </div>
+        </header>
+        <section className="wrap section steps" id="workflow" tabIndex={-1}>
+          <h2>How it works</h2>
+          <ol>
+            {steps.map(([title, text], i) => (
+              <li key={title}>
+                <div className="art">
+                  <Drawing n={i} />
+                </div>
+                <div>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <Refill plan={plan} setPlan={setPlan} demo={demo} />
+        <section
+          className="wrap section spread questions"
+          id="questions"
+          tabIndex={-1}
+        >
+          <div>
+            <span className="kicker">Patient guide</span>
+            <h2>Common questions</h2>
+          </div>
+          <div>
+            {faq.map(([q, a]) => (
+              <details key={q} name="patient-question">
+                <summary>
+                  {q}
+                  <Plus aria-hidden="true" />
+                  <Minus aria-hidden="true" />
+                </summary>
+                <p>{a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+        <section className="band team">
+          <div className="wrap section call">
+            <div>
+              <span className="kicker">For staff</span>
+              <h2>Follow a refill from the clinic desk to delivery.</h2>
+              <p>
+                {demo
+                  ? "Explore the clinic directory with fictional records and your sample choices."
+                  : "Practise with sample prescriptions and simulated orders."}
+              </p>
+            </div>
+            <a className="btn" href={demo ? "#directory" : "#staff"}>
+              {demo ? "Preview workspace" : "Open workspace"} <ArrowUpRight />
+            </a>
+          </div>
+        </section>
+      </main>
+      <footer className="wrap bottom">
+        <Brand />
+        {links.map(([t, u]) => (
+          <a key={u} href={u}>
+            {t}
+          </a>
+        ))}
+        <a href="#home">
+          Back to top <ArrowUp />
+        </a>
+      </footer>
+    </div>
+  );
+}

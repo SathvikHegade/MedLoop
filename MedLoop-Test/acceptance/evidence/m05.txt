@@ -1,0 +1,5 @@
+Docker PostgreSQL 16, Windows Chrome. CASE_ID=7 python tools/conflict.py.
+M05 {"orders" : 0, "stock" : [19,20,20,20], "messages" : 1, "reserved" : 0, "audit" : 5} {"orders" : 0, "stock" : [19,20,20,20], "messages" : 1, "reserved" : 0, "audit" : 5}
+409 Your prescription changed. This offer is closed. Check the latest review status before requesting a refill.
+M05 refresh verified in two separate contexts
+Compare conflict-6.png to conflict-7.png. The first test preceded the fix.

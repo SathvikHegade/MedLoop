@@ -1,0 +1,3 @@
+# Keep local environment files with credentials out of version control.
+**/.env*
+!**/.env.example

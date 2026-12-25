@@ -1,0 +1,17 @@
+Windows • Node 24.21.0, npm 11.19, Python 3.12.10, Compose 5.5.1, Docker 29.7.2.
+npm.cmd ci --no-audit && npm.cmd run build passed, with two Lucide directive warnings.
+python -m pytest -q   10 passed in 34.13s (fresh PostgreSQL 18.4, Tesseract 5.5.4 via local tesserocr CLI shim).
+Fresh copy without inherited settings. python setup_local.py, docker compose config --quiet, docker compose up -d --build.
+PostgreSQL 16 healthy, api 127.0.0.1:8002, worker running. /api/health ready.
+python browser_check.py (Playwright 1.66.1 with installed Chrome)
+browser success
+All four roles verified
+SQL after handover (SKU, cycle, days remaining, order, INR, available)
+ML-001 2 33 Delivered 120 19
+ML-002 1 18 — — 20
+python tools/conflict.py with CASE_ID=6
+Before and after: 0 orders, 0 reserved, stock [19,20,20,20], one message, five audit events.
+409 Record changed or action unavailable. Refresh and try again.
+Failed assertion: no explanation of prescription review. See conflict-6.png.
+python -m pytest -q test_safety.py --tb=short
+3 failed in 30.10s. Unassigned user saw one patient. Decline returned 409. Assigned historical image returned 409.

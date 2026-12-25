@@ -1,0 +1,58 @@
+"""Nonclinical channel-specific notices. Only the private training transport is enabled."""
+
+import os
+
+from settings import training
+
+TEXT = {
+    "choice": (
+        "Your communication preferences are saved. Contact your clinic to change them.",
+        "ಸಂಪರ್ಕದ ಆಯ್ಕೆಗಳನ್ನು ಉಳಿಸಲಾಗಿದೆ. ಬದಲಾಯಿಸಲು ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕಿಸಿ.",
+    ),
+    "reminder": (
+        "A refill is due. Call your clinic to confirm or skip it.",
+        "ಮರುಪೂರಣದ ಸಮಯವಾಗಿದೆ. ದೃಢೀಕರಿಸಲು ಅಥವಾ ಬಿಡಲು ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕಿಸಿ.",
+    ),
+    "confirmed": (
+        "Refill confirmed. Your order is reserved. Wait for the next update.",
+        "ಮರುಪೂರಣ ದೃಢಪಟ್ಟಿದೆ. ನಿಮ್ಮ ಆರ್ಡರ್ ಕಾಯ್ದಿರಿಸಲಾಗಿದೆ. ಮುಂದಿನ ಮಾಹಿತಿಗಾಗಿ ಕಾಯಿರಿ.",
+    ),
+    "released": (
+        "Pharmacy review complete. Contact your clinic if you have questions.",
+        "ಔಷಧಾಲಯ ಪರಿಶೀಲನೆ ಪೂರ್ಣವಾಗಿದೆ. ಪ್ರಶ್ನೆಗಳಿಗೆ ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕಿಸಿ.",
+    ),
+}
+
+
+def queue(c, p, kind):
+    c.execute(
+        """insert into outbox(patient,tenant,channel,contact_version,body,template)
+        select p.id,p.tenant,v.ch,r.version,'',%s from patients p join delivery_contacts r on r.patient=p.id
+        join delivery_scope s on s.patient=p.id cross join lateral
+        (values('sms',r.sms,r.sms_at),('whatsapp',r.whatsapp,r.whatsapp_at)) v(ch,allowed,verified)
+        where p.id=%s and p.messaging and p.consent='Active' and v.allowed and v.verified is not null""",
+        (kind, p),
+    )
+
+
+def submit(c, job):
+    from delivery_channels import PROVIDERS
+
+    row = c.execute(
+        """select o.channel,o.template,r.route,r.language from outbox o join patients p on p.id=o.patient
+      join delivery_scope s on s.patient=p.id and s.tenant=o.tenant
+      join delivery_contacts r on r.patient=p.id and r.version=o.contact_version
+      where o.id=%s and o.lease=%s and o.state='leased' and p.messaging and p.consent='Active'
+      and ((o.channel='sms' and r.sms and r.sms_at is not null) or
+           (o.channel='whatsapp' and r.whatsapp and r.whatsapp_at is not null)) for update of o""",
+        (job["id"], job["lease"]),
+    ).fetchone()
+    if not row or not training() or os.getenv("DELIVERY_" + row["channel"].upper()) != "simulate":
+        return None
+    content = TEXT[row["template"]][int(row["language"] == "Kannada")]
+    mid = PROVIDERS[row["channel"]].submit(c, job["id"], row["route"], "MedLoop | " + content)
+    c.execute("update outbox set provider_id=%s where id=%s", (mid, job["id"]))
+    return c.execute(
+        "insert into simulated_inbox(event_id) values(%s) on conflict do nothing returning event_id",
+        (job["id"],),
+    ).fetchone()

@@ -1,0 +1,40 @@
+Windows, Docker Desktop, PostgreSQL 16.16, headless Chrome 159.0.8154.110 and Playwright 1.66.1.
+Fresh release folder. MEDLOOP_URL from setup_local, DEMO_SECRET supplied through process environment. Local network only.
+python browser_check.py executed in tools/windows_check.py
+All four roles verified
+120|Delivered|2|33
+python tools/conflict.py
+M05 {"orders" : 0, "stock" : [19,20,20,20], "messages" : 1, "reserved" : 0, "audit" : 7} {"orders" : 0, "stock" : [19,20,20,20], "messages" : 1, "reserved" : 0, "audit" : 7} 409 Your prescription changed. This offer is closed. Check the latest review status before requesting a refill.
+M05 refresh verified in two separate contexts
+See conflict-final.png. Baseline conflict-6.png and first retest conflict-7.png document the change.
+python tools/restart_review.py
+M03 declined upload 409. V1 clarification and V2 approval persisted across API and worker restart. One item. Duplicate resume 409.
+python tools/screens.py
+Chromium 159.0.8154.110
+home-390 violations []
+sign-in-390 violations []
+clinic-390 violations []
+drawer returned focus True
+home-820 violations []
+home-1024 violations []
+home-1440 violations []
+sign-in-1440 violations []
+clinic-1440 violations []
+drawer returned focus True
+patient-390 violations []
+200% body font overflow 0
+python tools/kannada_layout.py
+390px consent, synthetic client-only JSON fixture, no horizontal overflow. Nirmala UI 88 glyphs, Manrope 14. See kannada-390.png.
+Get-Content -Raw tools/second_cycle.py | docker compose exec -T api python -
+M12 two delivered INR 120 orders. A cycle 3 advanced 30 more days. B unchanged supply. Two reminders, zero reserved.
+python tools/returns.py
+Mobile keyboard edit, evening slot, failure, retry, partial handover, withdrawal and restricted quarantine passed. Zero ledger discrepancies.
+SQL verification for synthetic case 7. Order, status, quantity, delivered, collected INR, current available.
+3|Cancelled|2|0||16
+4|Quarantined|2|1|120|16
+The first attempt used an incorrect Playwright form locator. The interrupted reservation was cancelled through the authenticated patient endpoint. The check now waits for quote commit before proceeding. Returned stock was not added back.
+
+The first Windows run got as far as reservation. A broad form locator was ambiguous on sign-out. The final rerun waits for the private sign-in field. The drawer originally returned focus False at 390 and 1440, fixed by restoring the initiating row after dialog unmount. The tests now require focus return.
+Second cycle used the application service functions in a training process with a controlled date. No SQL adjustments to supply or orders. The other item became eligible for review as time advanced. Neither its depletion nor its cycle changed.
+
+Separate clean project started using python setup_local.py, docker compose config --quiet and python setup_local.py start. Health ready, queue age 0, failures 0. Chrome opened the connected simulator at 390 pixels, verified the INR 120 offer, captured fresh-offer.png and signed out. SQL orders count 0.

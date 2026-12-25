@@ -1,0 +1,20 @@
+[Unit]
+Description=MedLoop operational alert delivery
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=medloop
+Group=medloop
+WorkingDirectory=/opt/medloop
+EnvironmentFile=/etc/medloop/operations.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/medloop/.venv/bin/python -B /opt/medloop/ops_agent.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+StandardOutput=journal
+StandardError=journal

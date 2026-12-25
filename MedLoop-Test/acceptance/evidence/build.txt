@@ -1,0 +1,12 @@
+Windows Node 24.21.0 npm 11.19 Python 3.12.10. All commands from repository root.
+npm.cmd ci --no-audit and Dockerfile npm ci completed.
+npm.cmd run lint: All matched files use Prettier code style!
+npm.cmd run build and npm.cmd run build:training: TypeScript and Vite 8.4.3 passed. Lucide module directive warnings.
+node tools/bundle_check.mjs: Production asset scan passed 1 JS chunks
+python -m ruff check .: All checks passed!
+docker compose --env-file deployment.example -f compose.secure.yaml config --quiet
+Exit 0 with staging and MEDLOOP_MODE=production. Configuration rendering only. No target environment deployment.
+npm.cmd audit --audit-level=high: found 0 vulnerabilities
+python -m pip_audit -r requirements.txt --disable-pip --no-deps --progress-spinner off: No known vulnerabilities found (direct pins only).
+M14 subprocess startup validation, absent configuration, demo settings, local HTTP, test callback and simulator rejection and seed tests in pytest.txt.
+No deployment approval. Production deliberately locked.

@@ -1,0 +1,68 @@
+x-logging: &logging
+  driver: local
+  options: {max-size: "5m", max-file: "4"}
+x-service: &service
+  logging: *logging
+  build: .
+  environment: &env
+    MEDLOOP_MODE: training
+    ACCOUNT_ORIGIN: http://127.0.0.1:${MEDLOOP_PORT:?Run python setup_local.py}
+    ACCOUNT_INBOX: /private-mail
+    DELIVERY_PRIVATE_DIR: /private-mail/delivery
+    DELIVERY_SMS: ${DELIVERY_SMS:-simulate}
+    DELIVERY_WHATSAPP: ${DELIVERY_WHATSAPP:-simulate}
+    DELIVERY_STAFF_FRESH_MINUTES: ${DELIVERY_STAFF_FRESH_MINUTES:-15}
+    DELIVERY_COURIER_FRESH_MINUTES: ${DELIVERY_COURIER_FRESH_MINUTES:-15}
+    DATABASE_URL: postgresql://medloop:${DB_PASSWORD:?Run python setup_local.py}@db:5432/medloop
+  depends_on:
+    init:
+      condition: service_completed_successfully
+services:
+  db:
+    image: postgres:16-bookworm
+    logging: *logging
+    command: [
+      "postgres", "-c", "logging_collector=off", "-c", "log_destination=stderr",
+      "-c", "log_statement=none", "-c", "log_min_duration_statement=-1",
+      "-c", "log_min_error_statement=panic", "-c", "log_min_messages=fatal",
+      "-c", "log_error_verbosity=terse", "-c", "log_parameter_max_length=0",
+      "-c", "log_parameter_max_length_on_error=0"
+    ]
+    environment:
+      POSTGRES_USER: medloop
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U medloop"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  init:
+    <<: *service
+    depends_on:
+      db:
+        condition: service_healthy
+    command: python seed.py
+    environment:
+      <<: *env
+      DEMO_SECRET: ${DEMO_SECRET:?Run python setup_local.py}
+  api:
+    <<: *service
+    volumes: ["mail:/private-mail"]
+    environment:
+      <<: *env
+      REVIEWER_ADDRESS: operator@example.test
+      REVIEWER_TENANT: Indiranagar
+      LOCAL_HTTP: "1"
+      SESSION_COOKIE: "ml_${COMPOSE_PROJECT_NAME:?Run python setup_local.py}"
+    ports: ["127.0.0.1:${MEDLOOP_PORT:?Run python setup_local.py}:8000"]
+    restart: unless-stopped
+  worker:
+    <<: *service
+    volumes: ["mail:/private-mail"]
+    command: python service.py
+    restart: unless-stopped
+volumes:
+  data:
+  mail:

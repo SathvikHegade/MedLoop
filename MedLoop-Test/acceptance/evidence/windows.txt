@@ -1,0 +1,11 @@
+﻿8000 occupied by test listener
+8001 existing listener preserved
+Created settings for a separate local test database.
+MedLoop is ready at http://127.0.0.1:8002/
+http://127.0.0.1:8002/ {'ready': True, 'queue_age': 0, 'failures': 0}
+browser success
+All four roles verified
+120|Delivered|2|33
+Stopped. Test data is saved.
+MedLoop is ready at http://127.0.0.1:8002/
+M01 persisted order, stable settings, unrelated running containers preserved 6

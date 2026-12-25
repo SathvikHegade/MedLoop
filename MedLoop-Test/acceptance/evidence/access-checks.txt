@@ -1,0 +1,12 @@
+20 December 2026. Redacted local observations. No credentials or medical records.
+
+Baseline RC2 at 127.0.0.1:8002, Chrome 390 and 1440 signed out. Training heading and sign-in present. Request, activation and forgot controls count 0. Lost / expired patient guidance count 0 in the simulator. Underlying assigned clinic reissue and staff terminal support existed. No staff IdP.
+RC2 archive contents matched the working tree. tools/check_acceptance.py --require-pass verified 14 recorded passes. Original native suite 32 passed in 32.00s.
+First pending request assertion before change returned HTTP 405.
+After implementation the first delivery attempt returned a redacted 503. Corrected the private file opener. Final native suite 44 passed in 40.22s.
+npm.cmd run build and npm.cmd run build:training passed. Lucide emitted non-fatal directive warnings.
+node tools/bundle_check.mjs passed on 1 non-training JS chunk. npm.cmd run lint and ruff check . passed.
+Chrome 159.0.8154.110 tools/access_screens.py. Staff, request, activate, forgot, reset, help, review and patient entry at both 390 and 1440. No horizontal overflow, axe WCAG A/AA tag checks reported [] for all 16 views. The mobile request control moved above the form. Keyboard entry and error focus checked in tools/access_browser.py.
+Connected browser_check.py verified all four roles. The original image polling helper hit CSP. Using image.decode() preserved the image check and kept CSP unchanged.
+tools/conflict.py M05 stale offer 409, orders zero, inventory and event counts unchanged. Refresh verified in two separate contexts.
+Local simulation only. No provider, native-language reviewer, staging test, full accessibility audit or live messaging. Historical M01 through M14 evidence remains separate.

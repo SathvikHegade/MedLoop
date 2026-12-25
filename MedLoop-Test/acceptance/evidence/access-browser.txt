@@ -1,0 +1,6 @@
+﻿A01 pending after restart, no session. A02 duplicate submitted.
+A01 independent review, activation and scoped browser sign-in passed.
+A03 old password, missing factor and other session denied. New sign-in and owner notice verified. A04 neutral response, preview, mismatch focus and reuse passed.
+A02 browser rejection and revocation persisted. Revoked activation refused.
+A06 legacy support request reached operator.
+A05 clinic reissued an invitation, old and reused codes denied. Bilingual help and consent visible. No script errors.

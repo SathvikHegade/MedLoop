@@ -1,0 +1,66 @@
+# Target supplies PostgreSQL, three distinct database principals and trusted TLS files.
+x-logging: &logging
+  driver: local
+  options: {max-size: "5m", max-file: "4"}
+x-env: &env
+  MEDLOOP_MODE: ${MEDLOOP_MODE:?staging or production}
+  PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?https origin required}
+  DATABASE_URL_FILE: /run/secrets/database
+  SESSION_COOKIE: __Host-medloop
+x-app: &app
+  logging: *logging
+  build:
+    context: .
+    args: {UI_BUILD: build}
+  read_only: true
+  tmpfs: ["/tmp:size=64m,noexec,nosuid"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  environment: *env
+  mem_limit: 640m
+  cpus: 1.0
+  stop_grace_period: 30s
+  networks: [private, database]
+services:
+  migrate:
+    <<: *app
+    command: ["python","db.py"]
+    secrets: [{source: owner, target: database}]
+  api:
+    <<: *app
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    secrets: [{source: api, target: database}]
+    restart: on-failure:3
+  worker:
+    <<: *app
+    command: ["python","service.py"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    secrets: [{source: worker, target: database}]
+    restart: on-failure:3
+  edge:
+    image: caddy:2-alpine
+    logging: *logging
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/data", "/config", "/tmp"]
+    mem_limit: 128m
+    cpus: 0.5
+    ports: ["443:8443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    secrets: [certificate, key]
+    networks: [private, ingress]
+    depends_on: [api]
+networks:
+  private: {internal: true}
+  ingress: {}
+  database: {external: true, name: medloop-db-private}
+secrets:
+  api: {file: "${SECRET_DIR:?external secret mount}/api"}
+  worker: {file: "${SECRET_DIR}/worker"}
+  owner: {file: "${SECRET_DIR}/owner"}
+  certificate: {file: "${SECRET_DIR}/certificate"}
+  key: {file: "${SECRET_DIR}/key"}

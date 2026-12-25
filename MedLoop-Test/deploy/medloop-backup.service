@@ -1,0 +1,22 @@
+[Unit]
+Description=MedLoop private PostgreSQL backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=medloop
+Group=medloop
+WorkingDirectory=/opt/medloop
+EnvironmentFile=/etc/medloop/operations.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/medloop/.venv/bin/python -B /opt/medloop/tools/backup.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/medloop/backups
+UMask=0077
+TimeoutStartSec=1900
+StandardOutput=journal
+StandardError=journal

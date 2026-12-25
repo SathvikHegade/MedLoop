@@ -1,0 +1,94 @@
+name: Verify MedLoop
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      MEDLOOP_MODE: training
+      DATABASE_URL: postgresql://postgres:test-only@localhost:5432/postgres
+      DRILL_ADMIN: postgresql://postgres:test-only@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr postgresql-client-16
+      - run: npm ci && npm run lint && npm run build && node tools/bundle_check.mjs
+      - run: pip install --only-binary=:all: -r requirements-test.lock && python -m playwright install --with-deps chromium
+      - run: ruff check . && python tools/check_acceptance.py && python tools/drill.py
+      - name: Test against fresh CI service
+        run: |
+          python -c "from db import connect; c=connect(); db=c.__enter__(); assert not db.execute(\"select 1 from pg_tables where schemaname='public'\").fetchone()"
+          TEST_EMPTY_DB=yes python -m pytest -q
+      - name: Validate and start isolated training stack
+        run: |
+          python setup_local.py
+          docker compose config -q
+          MEDLOOP_MODE=staging docker compose --env-file deployment.example -f compose.secure.yaml config -q
+          MEDLOOP_NO_OPEN=1 python setup_local.py start
+      - name: Browser, conflict, graph recovery, accessibility and cycle two
+        run: |
+          set -a
+          source .env
+          set +a
+          echo "::add-mask::$DEMO_SECRET"
+          export MEDLOOP_URL="http://127.0.0.1:$MEDLOOP_PORT/"
+          export EVIDENCE="$RUNNER_TEMP"
+          python browser_check.py
+          python tools/conflict.py
+          python tools/restart_review.py
+          python tools/screens.py
+          docker compose exec -T api python - < tools/second_cycle.py
+          python tools/returns.py
+      - if: always()
+        run: if [ -f .env ]; then python setup_local.py stop; fi
+      - name: Verify the checkout is free of diagnostic files
+        if: always()
+        run: python tools/check_diagnostics.py
+  release-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check tracked files for secrets
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.0 git --redact --no-banner /repo
+      - name: Audit released Python and JavaScript dependencies
+        run: |
+          pip install --only-binary=:all: -r requirements-test.lock
+          python -m pip_audit -r requirements.lock --no-deps --disable-pip
+          npm audit --audit-level=moderate
+      - name: Build and inspect the release image
+        if: always()
+        run: |
+          docker build --pull --build-arg UI_BUILD=build -t medloop:ci-release .
+          test "$(docker image inspect --format '{{.Config.User}}' medloop:ci-release)" = medloop
+          docker run --rm --entrypoint python medloop:ci-release -m pip check
+          MEDLOOP_MODE=staging docker compose --env-file deployment.example -f compose.secure.yaml config -q
+          docker save medloop:ci-release -o "$RUNNER_TEMP/release.tar"
+          docker run --rm -v "$RUNNER_TEMP:/scan" aquasec/trivy:0.77.0 image --input /scan/release.tar --format cyclonedx --output /scan/medloop.cdx.json
+          docker run --rm -v "$RUNNER_TEMP:/scan" aquasec/trivy:0.77.0 image --input /scan/release.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+      - name: Retain the release SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medloop-release-sbom
+          path: ${{ runner.temp }}/medloop.cdx.json
+          if-no-files-found: error

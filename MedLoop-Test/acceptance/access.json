@@ -1,0 +1,95 @@
+{
+  "revision": "f402a965307335e12cf3f6ae1a453aab9b7ebcd4083ca024cbe9438bad6d1898",
+  "original_evidence_revision": "d93a0bbb158baedf1a2544111d9e83185c5f91426ded469ffaf956f0731fc262",
+  "recheck": {
+    "date": "2026-12-20",
+    "report": "acceptance/delivery.md",
+    "observed": "58 pytest tests, the account and recovery walkthrough, the four-role walkthrough, stale conflict and 16 signed-out browser checks passed. Original screenshots and transcripts remain attached to the original evidence revision."
+  },
+  "baseline_manifest": "f4e9c416e9800d57206addcafbd03d447bd2829667faaaa7808df481d586a609",
+  "date": "2026-12-20",
+  "environment": "Windows, Python 3.12.10, pytest 9.2.0, fresh native PostgreSQL 18.4 database per suite. Docker Desktop 29.7.2, Compose 5.5.1, PostgreSQL 16 training on loopback port 8003 with private mail volume. Chrome 159.0.8154.110. Node 24.21.0.",
+  "commands": [
+    "python tools/check_acceptance.py --require-pass",
+    "..\\.venv\\Scripts\\python.exe ..\\verify.py --tb=short -vv",
+    "npm.cmd run build",
+    "node tools/bundle_check.mjs",
+    "npm.cmd run lint",
+    "npm.cmd run build:training",
+    "..\\.venv\\Scripts\\ruff.exe check .",
+    "..\\.venv\\Scripts\\python.exe setup_local.py start",
+    "python tools/access_screens.py",
+    "..\\.venv\\Scripts\\python.exe tools/access_browser.py",
+    "runpy.run_path('browser_check.py')",
+    "runpy.run_path('tools/conflict.py')"
+  ],
+  "cases": {
+    "A01": {
+      "status": "passed",
+      "observed": "Pending after process restart, no authenticated work, duplicate collapsed, independent scoped approval, one-time activation, MFA login, no unassigned cases. Upgrade from 004 preserved legacy password, role, enabled flag and factors.",
+      "evidence": [
+        "access-pytest.txt",
+        "access-browser.txt",
+        "access-checks.txt",
+        "access-request-390.png"
+      ]
+    },
+    "A02": {
+      "status": "passed",
+      "observed": "Rejected and revoked in Chrome. Service denied self-approval, wrong tenant, client role, wrong purpose and wrong factor. Reissue replaced expired credentials. Closed or expired reviewer keys denied.",
+      "evidence": [
+        "access-pytest.txt",
+        "access-browser.txt",
+        "access-checks.txt",
+        "access-review-1440.png"
+      ]
+    },
+    "A03": {
+      "status": "passed",
+      "observed": "Private inbox link changed a password, revoked a second browser session and produced an owner notice. Old password and missing factor failed. Normal MFA login succeeded.",
+      "evidence": [
+        "access-pytest.txt",
+        "access-browser.txt",
+        "access-checks.txt",
+        "access-forgot-1440.png"
+      ]
+    },
+    "A04": {
+      "status": "passed",
+      "observed": "Known and unknown requests returned matching 202 bodies before account lookup. A preview did not consume the link. Expiry, supersession, replay and disabled account were denied. Barrier race returned one 200 and one 400. Limits left login available.",
+      "evidence": [
+        "access-pytest.txt",
+        "access-browser.txt",
+        "access-checks.txt",
+        "access-forgot-390.png"
+      ]
+    },
+    "A05": {
+      "status": "passed",
+      "observed": "Assigned clinic confirmed verification. Previous and reused codes failed. One replacement worked. Existing patient ID, record count, consent log and messaging choice were unchanged. 15-minute deadline checked.",
+      "evidence": [
+        "access-pytest.txt",
+        "access-browser.txt",
+        "access-checks.txt",
+        "access-simulator-390.png"
+      ]
+    },
+    "A06": {
+      "status": "passed",
+      "observed": "Failed invite retried after channel repair, failed reset and notification created support work. Legacy help reached the operator. Non-training adapter refused delivery. Non-training JS scan passed.",
+      "evidence": [
+        "access-pytest.txt",
+        "access-browser.txt",
+        "access-checks.txt",
+        "access-staff-1440.png"
+      ]
+    }
+  },
+  "delivery": {
+    "simulation": "passed",
+    "provider_sandbox": "not run",
+    "real_delivery": "not run"
+  },
+  "staging": "blocked",
+  "production": "locked"
+}

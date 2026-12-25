@@ -1,0 +1,16 @@
+{
+    auto_https off
+    admin off
+    log {
+        output stderr
+        exclude http.log.access http.log.error
+    }
+}
+:8443 {
+    tls /run/secrets/certificate /run/secrets/key
+    header Strict-Transport-Security "max-age=31536000"
+    request_body {
+        max_size 4200KB
+    }
+    reverse_proxy api:8000
+}

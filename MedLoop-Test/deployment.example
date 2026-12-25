@@ -1,0 +1,3 @@
+MEDLOOP_MODE=staging
+PUBLIC_ORIGIN=https://medloop.example.invalid
+SECRET_DIR=/run/medloop

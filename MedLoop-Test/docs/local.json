@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "MedLoop · Local training",
+    "locale": "en",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "grid",
+    "origin": [
+      60,
+      88
+    ],
+    "cols": 3,
+    "gapX": 168,
+    "gapY": 72,
+    "cellW": 212,
+    "cellH": 78
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "frontend",
+      "label": "Staff browser",
+      "sublabel": "127.0.0.1:8003",
+      "row": 1,
+      "col": 0
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "React + FastAPI",
+      "sublabel": "API container · 8000",
+      "row": 1,
+      "col": 1,
+      "brand": "fastapi"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL 16",
+      "sublabel": "medloop · data volume",
+      "row": 1,
+      "col": 2,
+      "brand": "postgresql"
+    },
+    {
+      "id": "init",
+      "type": "backend",
+      "label": "Migration and seed",
+      "sublabel": "One-time job · seed.py",
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Background worker",
+      "sublabel": "Refills and delivery",
+      "row": 2,
+      "col": 2
+    },
+    {
+      "id": "mail",
+      "type": "messagebus",
+      "label": "Private inbox",
+      "sublabel": "mail volume · /private-mail",
+      "row": 2,
+      "col": 1
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Docker Compose · private network",
+      "wraps": [
+        "api",
+        "db",
+        "init",
+        "worker",
+        "mail"
+      ],
+      "pad": 36
+    }
+  ],
+  "connections": [
+    {
+      "id": "browser-to-api",
+      "from": "browser",
+      "to": "api",
+      "label": "HTTP 8003 → 8000",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-to-db",
+      "from": "api",
+      "to": "db",
+      "label": "SQL · TCP 5432",
+      "variant": "default"
+    },
+    {
+      "id": "init-to-db",
+      "from": "init",
+      "to": "db",
+      "label": "Migrate · TCP 5432",
+      "variant": "default",
+      "labelDy": 80
+    },
+    {
+      "id": "worker-to-db",
+      "from": "worker",
+      "to": "db",
+      "label": "Outbox · TCP 5432",
+      "variant": "default"
+    },
+    {
+      "id": "worker-to-mail",
+      "from": "worker",
+      "to": "mail",
+      "label": "Simulated alerts",
+      "variant": "dashed"
+    },
+    {
+      "id": "api-to-mail",
+      "from": "api",
+      "to": "mail",
+      "label": "Local mail and codes",
+      "variant": "dashed",
+      "labelDy": 80
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Startup",
+      "items": [
+        "PostgreSQL must pass its health check.",
+        "The API and worker wait for seed.py."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Private storage",
+      "items": [
+        "PostgreSQL stores documents and orders.",
+        "It also stores checkpoints and the outbox."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Training only",
+      "items": [
+        "SMS, WhatsApp and couriers are simulated.",
+        "No external messages or payments."
+      ]
+    }
+  ]
+}
