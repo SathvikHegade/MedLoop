@@ -1,0 +1,45 @@
+MedLoop RC4 hardening verification
+Recorded: 25 December 2026
+Source: D:\MediCare\MedLoop-Test (uncommitted working tree on baseline 7390606)
+
+1. Backend regression suite
+Environment: Linux runner image on Windows Docker Desktop; disposable PostgreSQL 16-bookworm database (medloop-qa-pg), schema dropped and recreated empty before the run; MEDLOOP_MODE=training; TEST_EMPTY_DB=yes.
+Command: python -m pytest -q --tb=short
+Result: 118 passed, 1 warning in 58.54s
+
+2. Frontend checks
+npm.cmd run lint: Prettier check passed for web/*.tsx, web/*.ts, web/reminders.test.mjs and web/theme.css.
+npm.cmd run test:web: 5 passed, 0 failed (UTC date handling, invalid inputs, deferral risk boundaries, year crossing).
+npm.cmd run build: tsc --noEmit and Vite production build passed (2235 modules).
+node tools/bundle_check.mjs: Production asset scan passed 1 JS chunks.
+Final dist is the production build; dist/training is absent.
+
+3. Python static checks
+ruff check .: All checks passed.
+ruff format --check .: 77 files unchanged; tools/scan_delta.py was already unformatted before this work and was not edited.
+
+4. Isolated browser QA
+Environment: dedicated QA API and worker on http://127.0.0.1:8015/ using the training build and fresh synthetic seed data; mobile and desktop Chromium contexts.
+browser_check.py result: browser success; All four roles verified.
+Covered: unauthenticated #staff route shows the sign-in form after the work endpoint's 401; home sample refill preview, Keep reminder, and Defer anyway warning; clinic, pharmacy, ops and patient walkthrough; connected patient deferral dialog preview was cancelled without changing synthetic record 6.
+
+5. Standalone demo QA
+File opened directly: file:///D:/MediCare/MedLoop-Test/MedLoop.html
+Procedure: deferred Medicine A in the sample refill, switched to #directory, opened the Anu Rao sample record.
+Result: Staff preview showed Deferred and "Next reminder on 3 July is 2 days after estimated run-out on 1 July. The patient may run out before the next reminder." No page errors.
+Screenshot: acceptance/evidence/rc4-standalone-preview-390.png
+
+6. Connected patient deferral QA
+Procedure: signed in as synthetic patient 6 (Arun Shah), accepted Remind in 7 days.
+Result: Deferred item showed "The next reminder on 1 January is 4 days after the estimated run-out on 28 December. You may run out before the next reminder. Ask a pharmacist to call if you need help earlier." No page errors.
+Screenshot: acceptance/evidence/rc4-deferred-warning-390.png
+
+7. Staff assisted-choice QA
+Procedure: on the disposable QA database, clinic opened synthetic patient 7 (Nisha Pai), selected Skip this offer in Record patient choice.
+Result: Warning showed "The next reminder would be 1 January, 4 days after the estimated run-out on 28 December. The patient may run out before the next reminder. Consider confirming now or explaining how to get help earlier." Confirmation path was exercised on the disposable record.
+
+8. Cleanup
+Removed isolated medloop-qa-browser-api container, medloop-qa-browser-worker container, medloop-qa-browser-mail volume and temporary browser.env. Production dist restored. Existing installations and their volumes were not touched.
+
+9. Release gate
+Still blocked. Pillow CVE-2026-137940 has no fixed release available at audit time; image scan remains at 1 critical and 94 high findings. Mitigations are documented in HANDOFF.md. No external deployment, live provider, payment or real patient data was used.

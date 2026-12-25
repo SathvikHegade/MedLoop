@@ -1,3 +1,4 @@
+import io
 import os
 import tempfile
 import unittest
@@ -27,6 +28,27 @@ class LauncherTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 launch.settings(True, Path(root))
             self.assertEqual(path.read_text(), "COMPOSE_PROJECT_NAME=medloop")
+
+    def test_empty_env_is_preserved_and_reported(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / ".env"
+            content = b" \n\t\r\n"
+            path.write_bytes(content)
+            for create in (False, True):
+                with self.assertRaisesRegex(RuntimeError, r"\.env is empty"):
+                    launch.settings(create, Path(root))
+                self.assertEqual(path.read_bytes(), content)
+            with (
+                patch.object(
+                    launch,
+                    "main",
+                    side_effect=RuntimeError("The existing .env is empty. It was left unchanged."),
+                ),
+                patch.object(launch.os, "umask"),
+                patch.object(launch.sys, "stderr", new_callable=io.StringIO) as error,
+            ):
+                self.assertEqual(launch.entry("setup"), 1)
+            self.assertIn("The existing .env is empty. It was left unchanged.", error.getvalue())
 
     def test_start_and_stop_commands(self):
         with tempfile.TemporaryDirectory() as folder:

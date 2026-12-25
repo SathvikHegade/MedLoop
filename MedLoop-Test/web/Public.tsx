@@ -14,6 +14,7 @@ import {
   Pause,
   CalendarDays,
 } from "lucide-react";
+import { demoRefills, formatDate } from "./reminders";
 
 const links = [
   ["How it works", "#workflow"],
@@ -27,7 +28,7 @@ const faq = [
   ],
   [
     "Will a reminder automatically place an order?",
-    "No. A reminder is an invitation to review one item. If you don’t confirm, no order is placed. You can ask for another reminder in seven days or pause the item.",
+    "No. A reminder is an invitation to review one item. If you don’t confirm, no order is placed. You can ask for another reminder in seven days or pause the item. If seven days would fall after the estimated run-out, MedLoop warns you first and lets you keep the original reminder, pause instead or defer anyway.",
   ],
   [
     "What if my medicines run out on different days?",
@@ -184,42 +185,34 @@ export function Nav({ children, action, demo = false }: any) {
   );
 }
 
-export const drugs = [
-  {
-    name: "Medicine A",
-    days: 30,
-    reminder: "26 June",
-    end: "1 July",
-    later: "3 July",
-  },
-  {
-    name: "Medicine B",
-    days: 45,
-    reminder: "11 July",
-    end: "16 July",
-    later: "18 July",
-  },
-  {
-    name: "Medicine C",
-    days: 90,
-    reminder: "25 August",
-    end: "30 August",
-    later: "1 September",
-  },
-];
+export const drugs = demoRefills().map(
+  ({ reminder, runOut, nextReminder, ...item }) => ({
+    ...item,
+    reminder: formatDate(reminder),
+    end: formatDate(runOut),
+    later: formatDate(nextReminder),
+  }),
+);
 function Refill({ plan, setPlan, demo }) {
   const [index, select] = useState(0);
+  const [confirming, setConfirming] = useState(false);
   const response = useRef<HTMLDivElement>(null);
   const d = drugs[index];
   const choice = plan[index] || "";
   function choose(next: string) {
+    setConfirming(false);
     setPlan((previous) =>
       drugs.map((_, i) => (i === index ? next : previous[i])),
     );
     response.current?.focus({ preventScroll: true });
   }
+  function pick(next: number) {
+    select(next);
+    setConfirming(false);
+  }
   function reset() {
     select(0);
+    setConfirming(false);
     setPlan([]);
     response.current?.focus({ preventScroll: true });
   }
@@ -259,7 +252,7 @@ function Refill({ plan, setPlan, demo }) {
                 className="sample"
                 key={i}
                 aria-pressed={i === index}
-                onClick={() => select(i)}
+                onClick={() => pick(i)}
               >
                 <span>{item.name}</span>
                 <span className={"track length" + i}>
@@ -277,28 +270,66 @@ function Refill({ plan, setPlan, demo }) {
             tabIndex={-1}
           >
             {choice === "" ? (
-              <>
-                <div className="stamp">
-                  <CalendarDays />
-                  {d.reminder} reminder
-                </div>
-                <h3>Refill {d.name}?</h3>
-                <p>
-                  You have about five days of this medicine left. The other two
-                  stay on their own schedules.
-                </p>
-                <div className="choices">
-                  <button onClick={() => choose("confirmed")}>
-                    Confirm refill <Check />
-                  </button>
-                  <button className="light" onClick={() => choose("later")}>
-                    Remind in 7 days
-                  </button>
-                  <button className="light" onClick={() => choose("paused")}>
-                    Pause
-                  </button>
-                </div>
-              </>
+              confirming ? (
+                <>
+                  <div className="stamp">
+                    <Clock3 />
+                    Check before deferring
+                  </div>
+                  <h3>Defer {d.name}?</h3>
+                  <p className="problem" role="status">
+                    The next reminder would arrive on {d.later},{" "}
+                    {d.daysAfterRunOut} days after the estimated run-out date of{" "}
+                    {d.end}. You may run out before the next reminder. No order
+                    will be placed now.
+                  </p>
+                  <div className="choices">
+                    <button
+                      onClick={() => {
+                        setConfirming(false);
+                        response.current?.focus({ preventScroll: true });
+                      }}
+                    >
+                      Keep reminder
+                    </button>
+                    <button className="light" onClick={() => choose("paused")}>
+                      Pause instead
+                    </button>
+                    <button className="light" onClick={() => choose("later")}>
+                      Defer anyway
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="stamp">
+                    <CalendarDays />
+                    {d.reminder} reminder
+                  </div>
+                  <h3>Refill {d.name}?</h3>
+                  <p>
+                    You have about five days of this medicine left. The other
+                    two stay on their own schedules.
+                  </p>
+                  <div className="choices">
+                    <button onClick={() => choose("confirmed")}>
+                      Confirm refill <Check />
+                    </button>
+                    <button
+                      className="light"
+                      onClick={() => {
+                        setConfirming(true);
+                        response.current?.focus({ preventScroll: true });
+                      }}
+                    >
+                      Remind in 7 days
+                    </button>
+                    <button className="light" onClick={() => choose("paused")}>
+                      Pause
+                    </button>
+                  </div>
+                </>
+              )
             ) : (
               <>
                 <div className="stamp">
@@ -309,7 +340,7 @@ function Refill({ plan, setPlan, demo }) {
                   ) : (
                     <Clock3 />
                   )}{" "}
-                  {d.reminder} · Example only
+                  {choice === "later" ? d.later : d.reminder} · Example only
                 </div>
                 <h3>
                   {d.name}{" "}
@@ -324,8 +355,14 @@ function Refill({ plan, setPlan, demo }) {
                     ? "The pharmacy would now review this request and reserve a pack. No real order has been placed."
                     : choice === "paused"
                       ? "Reminders for this item would stop until you resume them. The other items are unchanged."
-                      : `The next reminder would arrive on ${d.later}, two days after the estimated run-out date. No order has been placed.`}
+                      : `The next reminder would arrive on ${d.later}. No order has been placed.`}
                 </p>
+                {choice === "later" && (
+                  <p className="problem" role="status">
+                    That is {d.daysAfterRunOut} days after the estimated run-out
+                    on {d.end}. You may run out before the next reminder.
+                  </p>
+                )}
                 <div className="choices">
                   <button onClick={() => choose("")}>
                     {choice === "paused"

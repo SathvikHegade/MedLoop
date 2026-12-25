@@ -6,6 +6,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import "./clinical.css";
+import { deferralRisk, formatDate } from "./reminders";
 
 type Save = (path: string, payload: object, message: string) => Promise<void>;
 type Offer = {
@@ -16,6 +17,7 @@ type Offer = {
   quoted: number;
   window_name: string;
   status: string;
+  depletion: string;
 };
 
 // Reuse a request key if the connection drops before the response arrives.
@@ -33,6 +35,7 @@ function useRequestKey() {
 export function AssistedChoices({
   person,
   items,
+  today,
   save,
 }: {
   person: {
@@ -43,6 +46,7 @@ export function AssistedChoices({
     language: string;
   };
   items: Offer[];
+  today?: string;
   save: Save;
 }) {
   const [op, choose] = useState("");
@@ -57,6 +61,14 @@ export function AssistedChoices({
   const terms = offer
     ? `${offer.quantity} × ${offer.sku} at ₹${offer.quoted} each, ₹0 fees, ₹${offer.quantity * offer.quoted} total. ${offer.window_name} delivery.`
     : "";
+  const skipRisk =
+    op === "skip" && offer && today
+      ? deferralRisk(today, offer.depletion)
+      : null;
+  const skipCaveat =
+    skipRisk?.afterRunOut && offer
+      ? ` The next reminder would be ${formatDate(skipRisk.nextReminder)}, ${skipRisk.daysAfterRunOut} days after the estimated run-out on ${formatDate(offer.depletion)}. The patient may run out before then.`
+      : "";
   const choices = pending
     ? [
         ["consent", "Agree to sharing"],
@@ -86,7 +98,7 @@ export function AssistedChoices({
     const choice = choices.find(([id]) => id === op);
     if (!choice || (refill && !offer)) return;
     const summary = refill
-      ? terms
+      ? terms + skipCaveat
       : op === "consent"
         ? messaging
           ? "Optional messages allowed."
@@ -200,9 +212,13 @@ export function AssistedChoices({
           </p>
         )}
         {op === "skip" && (
-          <p className="problem">
-            No order will be placed. MedLoop will check this refill again in
-            seven days if the prescription is still valid.
+          <p className="problem" role="status">
+            No order will be placed.{" "}
+            {skipRisk && offer
+              ? skipRisk.afterRunOut
+                ? `The next reminder would be ${formatDate(skipRisk.nextReminder)}, ${skipRisk.daysAfterRunOut} days after the estimated run-out on ${formatDate(offer.depletion)}. The patient may run out before the next reminder. Consider confirming now or explaining how to get help earlier.`
+                : `The next reminder would be ${formatDate(skipRisk.nextReminder)}; the estimated run-out is ${formatDate(offer.depletion)}. MedLoop will check this refill again in seven days if the prescription is still valid.`
+              : "MedLoop will check this refill again in seven days if the prescription is still valid."}
           </p>
         )}
         {op === "decline_item" && (

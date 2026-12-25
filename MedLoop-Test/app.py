@@ -20,7 +20,7 @@ from db import connect, digest, os, password, secrets
 from flows import scan
 from fulfilment import reconcile
 from private_docs import documents
-from service import Action, change, check, event, lock, quarantine
+from service import Action, change, check, event, lock, quarantine, today_in_pilot
 from settings import training, validate
 
 COOKIE = os.getenv("SESSION_COOKIE", "ml")
@@ -488,6 +488,7 @@ def details(p: int, request: Request, u=Depends(user)):
             messages=messages,
             doc=doc,
             version=r["version"],
+            today=today_in_pilot(c).isoformat(),
         )
 
 

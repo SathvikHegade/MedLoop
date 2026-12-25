@@ -16,8 +16,31 @@ def training():
     return mode() == "training"
 
 
+def _bounded_days(name, default):
+    value = os.getenv(name, default)
+    if not value.isascii() or not value.isdigit() or not 1 <= int(value) <= 365:
+        raise RuntimeError("Invalid " + name + " setting")
+
+
 def validate():
     environment = mode()
+    if environment not in ("training", "test", "staging", "production"):
+        raise RuntimeError("Set MEDLOOP_MODE explicitly")
+    for name in ("REMINDER_DAYS", "FOLLOW_UP_DAYS"):
+        _bounded_days(name, "5" if name == "REMINDER_DAYS" else "10")
+    if os.getenv("MEDLOOP_FILE_LOGS", "0") not in ("0", "1"):
+        raise RuntimeError("Invalid MEDLOOP_FILE_LOGS setting")
+    for name in (
+        "EXTERNAL_COMMUNICATIONS",
+        "OPERATIONAL_ALERTS",
+        "PAYMENT_TRANSACTIONS",
+        "COURIER_TRACKING",
+    ):
+        flag = os.getenv(name, "off")
+        if flag not in ("off", "approved"):
+            raise RuntimeError("Invalid " + name + " setting")
+        if flag == "approved" and training():
+            raise RuntimeError(name + " is forbidden in training")
     email = os.getenv("ACCOUNT_EMAIL", "off")
     if email not in ("off", "smtp"):
         raise RuntimeError("Unknown account email provider")
@@ -33,7 +56,8 @@ def validate():
             raise RuntimeError("Account mail requires an absolute private directory")
         if "\n" in os.environ["SMTP_FROM"] or "\r" in os.environ["SMTP_FROM"]:
             raise RuntimeError("Invalid account email sender")
-        if not os.getenv("SMTP_PORT", "465").isdigit():
+        port = os.getenv("SMTP_PORT", "465")
+        if not port.isascii() or not port.isdigit() or not 1 <= int(port) <= 65535:
             raise RuntimeError("Invalid account email port")
     for ch in ("SMS", "WHATSAPP"):
         flag = os.getenv("DELIVERY_" + ch, "off")
@@ -47,10 +71,12 @@ def validate():
         value = os.getenv("DELIVERY_" + source + "_FRESH_MINUTES", "15")
         if not value.isdigit() or not 1 <= int(value) <= 60:
             raise RuntimeError("Invalid observation freshness setting")
-    if environment not in ("training", "test", "staging", "production"):
-        raise RuntimeError("Set MEDLOOP_MODE explicitly")
     if os.getenv("DATABASE_URL_FILE"):
-        os.environ["DATABASE_URL"] = Path(os.environ["DATABASE_URL_FILE"]).read_text().strip()
+        try:
+            database_url = Path(os.environ["DATABASE_URL_FILE"]).read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            raise RuntimeError("Managed database configuration is unreadable") from None
+        os.environ["DATABASE_URL"] = database_url
     if not os.getenv("DATABASE_URL"):
         raise RuntimeError("Database configuration is required")
     if not training() and any(

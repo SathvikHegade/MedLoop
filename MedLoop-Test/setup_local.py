@@ -30,6 +30,11 @@ def available_port():
 
 def settings(create, root=ROOT):
     path = root / ".env"
+    if path.exists() and not path.read_text(encoding="utf-8-sig").strip():
+        raise RuntimeError(
+            "The existing .env is empty. It was left unchanged. "
+            "Restore this test package's original .env or remove the empty file and run setup again."
+        )
     if not path.exists():
         if not create:
             raise RuntimeError("No saved test settings in this folder.")
@@ -143,14 +148,23 @@ def main(action):
         login_menu(cfg["DEMO_SECRET"])
 
 
-if __name__ == "__main__":
+def entry(action):
     os.umask(0o077)
     try:
-        main(sys.argv[1] if len(sys.argv) > 1 else "setup")
-    except (OSError, RuntimeError, subprocess.CalledProcessError):
+        main(action)
+    except RuntimeError as error:
+        print("MedLoop could not finish the requested operation.", file=sys.stderr)
+        print(str(error), file=sys.stderr)
+        return 1
+    except (OSError, subprocess.CalledProcessError):
         print("MedLoop could not finish the requested operation.", file=sys.stderr)
         print(
             "Check that Docker Desktop is running with Linux containers. Keep your .env file.",
             file=sys.stderr,
         )
-        sys.exit(1)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(entry(sys.argv[1] if len(sys.argv) > 1 else "setup"))

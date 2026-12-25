@@ -99,6 +99,13 @@ export function SampleDetails({ person, choices, close }) {
                   ? "Reminders are paused for this item."
                   : "Reminder on " +
                     (choices[i] === "later" ? item.later : item.reminder)}
+              {choices[i] === "later" && (
+                <p className="problem" role="status">
+                  Next reminder on {item.later} is {item.daysAfterRunOut} days
+                  after estimated run-out on {item.end}. The patient may run out
+                  before the next reminder.
+                </p>
+              )}
             </article>
           ))}
           <a className="btn" href="#refill">

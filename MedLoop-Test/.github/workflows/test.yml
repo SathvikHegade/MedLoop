@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: "24"
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr postgresql-client-16
-      - run: npm ci && npm run lint && npm run build && node tools/bundle_check.mjs
+      - run: npm ci && npm run lint && npm run test:web && npm run build && node tools/bundle_check.mjs
       - run: pip install --only-binary=:all: -r requirements-test.lock && python -m playwright install --with-deps chromium
       - run: ruff check . && python tools/check_acceptance.py && python tools/drill.py
       - name: Test against fresh CI service

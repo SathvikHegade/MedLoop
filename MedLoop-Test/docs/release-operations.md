@@ -18,6 +18,14 @@ Install test dependencies from `requirements-test.lock` on the supported Linux C
 
 The training launcher reports the active loopback URL. Run `python -B tools/live_demo.py --step` from the active training copy. The demo uses Chrome, an independent manager, a new synthetic patient, private test inboxes and simulated cash. Closing the browser ends the walkthrough.
 
+## Hardening verification, 25 December 2026
+
+The current working tree adds fail-closed checks for reminder and follow-up days, file logging, activation flags, SMTP port, mode and database configuration files. The launcher preserves an empty `.env` and reports static errors without secrets or paths. The refill demo and connected flows calculate UTC-safe dates, preview run-out risk when deferring, and warn when the next reminder falls after estimated run-out. Staff preview and assisted choices use the same logic.
+
+Run the frontend tests with `npm run test:web`, the production build with `npm run build`, and the browser walkthrough with `browser_check.py` against an isolated seeded training server. The final local run passed 118 backend tests in 58.54 seconds, 5 Node tests, Prettier lint, TypeScript/Vite build, the production bundle scan and `browser_check.py` on port 8015. `MedLoop.html` and the connected patient deferral were also checked in Chromium. Results and screenshots are in [the verification record](../acceptance/evidence/rc4-verification.txt), [the patient warning](../acceptance/evidence/rc4-deferred-warning-390.png) and [the standalone staff preview](../acceptance/evidence/rc4-standalone-preview-390.png). Disposable QA containers, volume and temporary config were removed and the production `dist` build was restored.
+
+The release gate is still closed. Pillow 13.0.0 is reported under CVE-2026-137940 with no fixed release listed; uploads are limited to PNG/JPEG, single frame, no more than 8,000,000 pixels, converted to RGB with metadata stripped, and `ImageMath` is not used. The image scan still has 1 critical and 94 high findings. These mitigations reduce exposure but are not a remediation. `deploy/aws.yaml` has not been CloudFormation-validated or deployed. Keep production disabled until security disposition, target validation and provider/professional approvals are complete; see [HANDOFF.md](../HANDOFF.md) for the residual-risk register and next actions.
+
 ## Architecture
 
 The deployable CloudFormation proposal is `deploy/aws.yaml`. It takes the existing VPC, public and private subnets, ACM certificate, HTTPS origin and immutable release-image digest as parameters. It provisions private RDS with encryption, 14-day backups, Multi-AZ and deletion protection, plus separate Fargate API, worker and migration definitions, HTTPS ingress, private object storage, logs and a low-storage alarm. The default service count is zero. The defaults of 0.5 vCPU, 1 GiB per task and db.t4g.small are initial configuration choices awaiting target measurements.

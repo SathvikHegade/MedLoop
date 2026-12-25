@@ -1,4 +1,22 @@
-# MedLoop RC4 engineering, 24 December 2026
+# MedLoop RC4 engineering, 25 December 2026
+
+## Current verified state
+
+The current working tree passed the final backend regression suite on a freshly emptied disposable PostgreSQL 16-bookworm database: **118 passed, 1 warning in 58.54 seconds** (25 December 2026). The frontend checks passed: Prettier lint, 5 Node date/refill tests in `npm run test:web`, TypeScript, Vite production build and `node tools/bundle_check.mjs`. `ruff check .` passed; the repository-wide `ruff format --check .` still flags the pre-existing, unedited `tools/scan_delta.py`.
+
+The RC4 hardening changes are implemented and verified:
+
+- Finding A: `settings.py` now fails closed on invalid mode, reminder/follow-up day bounds, file-log toggle, activation flags, SMTP port and unreadable managed database configuration. `setup_local.py` preserves an existing empty `.env` and reports safe launcher errors without printing secrets or paths. New tests cover these cases in `test_settings.py` and `test_launcher.py`.
+- Finding B: `web/reminders.ts` provides UTC-safe date arithmetic and deferral risk calculation, with 5 tests. The homepage sample refill now previews the run-out risk when deferring, lets the user keep the reminder, pause or defer anyway, and shows the warning after deferral. Staff preview, assisted staff choices, connected patient actions and the `/api/{p}/details` response (`today` from the database) use the same dates. `browser_check.py` now covers the sample preview/confirm/defer flow, the unauthenticated `#staff` sign-in recovery and the connected deferral preview without mutating the shared seed offer.
+- Finding C was already correct: unauthenticated `GET /api/work` returns the documented 401 and the browser lands on sign-in; this is now covered in browser QA as well.
+
+Isolated browser QA on port 8015 passed `browser_check.py` (`browser success`, all four roles verified). The standalone `MedLoop.html` and the connected patient view were verified, including the prominent run-out warnings. Evidence and screenshots are in [rc4-verification.txt](acceptance/evidence/rc4-verification.txt), [rc4-deferred-warning-390.png](acceptance/evidence/rc4-deferred-warning-390.png) and [rc4-standalone-preview-390.png](acceptance/evidence/rc4-standalone-preview-390.png). Browser QA containers, volume and temporary config were removed, and `dist` is restored to the production build (no `dist/training`).
+
+Release remains blocked. The dependency audit still reports Pillow `CVE-2026-137940` with no fixed release listed, and the image scan remains at 1 critical and 94 high findings. Local mitigations reduce exposure (PNG/JPEG uploads only, single frame, 8,000,000-pixel cap, RGB conversion and metadata stripping; no `ImageMath` usage found) but do not constitute a fix. External providers, payment transactions, live messaging/delivery and target deployment are disabled or unverified. See [the RC4 acceptance record](acceptance/rc4.md), [release operations](docs/release-operations.md) and [HANDOFF.md](HANDOFF.md).
+
+## Historical implementation and verification notes
+
+The sections below retain earlier implementation and verification records. Where counts or status conflict, the current verified state above is authoritative.
 
 ## Active implementation priority
 

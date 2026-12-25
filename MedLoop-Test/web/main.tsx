@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import "./theme.css";
 import { AssistedChoices, CourierAssignment, Inventory } from "./Clinical";
+import { daysBetween, deferralRisk, formatDate } from "./reminders";
 
 const training = import.meta.env.MODE === "training";
 const patientHash = training ? "#simulator" : "#patient";
@@ -472,6 +473,20 @@ function Workspace({ plan }: { plan?: string[] }) {
     item: x.id,
     cycle: x.cycle,
   });
+  let skipQuestion = (x: any) => {
+    if (!detail?.today) return "Remind me about this refill in seven days?";
+    const risk = deferralRisk(detail.today, x.depletion);
+    const next = formatDate(risk.nextReminder);
+    const runOut = formatDate(x.depletion);
+    if (risk.afterRunOut) {
+      return (
+        `Remind in 7 days on ${next}? Estimated run-out is ${runOut} ` +
+        `(${risk.daysAfterRunOut} days earlier). You may run out before the next reminder. ` +
+        "Cancel to keep the original reminder, or choose Pause instead."
+      );
+    }
+    return `Remind in 7 days on ${next}? Estimated run-out is ${runOut}.`;
+  };
   let status = (x) => (
     <span
       className={
@@ -1067,7 +1082,12 @@ function Workspace({ plan }: { plan?: string[] }) {
               )}
               {p.note && <p>{p.note}</p>}
               {clinic && ["Pending", "Active"].includes(p.consent) && (
-                <AssistedChoices person={p} items={detail.items} save={save} />
+                <AssistedChoices
+                  person={p}
+                  items={detail.items}
+                  today={detail.today}
+                  save={save}
+                />
               )}
               {clinic && detail.delivery_contact && (
                 <Contact
@@ -1465,12 +1485,19 @@ function Workspace({ plan }: { plan?: string[] }) {
                           </details>
                         )}
                       {pat && x.status === "Deferred" && (
-                        <p>
-                          Next reminder · {x.remind_after}
-                          {x.remind_after > x.depletion
-                            ? " · after estimated run-out"
-                            : ""}
-                        </p>
+                        <>
+                          <p>Next reminder · {formatDate(x.remind_after)}</p>
+                          {x.remind_after > x.depletion && (
+                            <p className="problem" role="status">
+                              The next reminder on {formatDate(x.remind_after)}{" "}
+                              is {daysBetween(x.depletion, x.remind_after)} days
+                              after the estimated run-out on{" "}
+                              {formatDate(x.depletion)}. You may run out before
+                              the next reminder. Ask a pharmacist to call if you
+                              need help earlier.
+                            </p>
+                          )}
+                        </>
                       )}
                       {pat && x.status === "Offered" && (
                         <>
@@ -1553,7 +1580,7 @@ function Workspace({ plan }: { plan?: string[] }) {
                                   op,
                                   line(x),
                                   op === "skip"
-                                    ? "Remind me about this refill in seven days?"
+                                    ? skipQuestion(x)
                                     : "Pause this item?",
                                 )
                               }

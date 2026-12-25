@@ -126,7 +126,11 @@ def test_last_pack():
 
 def test_deferral_and_withdrawal():
     user = client(key=secret + "0")
-    item = details(user, 1)["items"][0]["id"]
+    with connect() as c:
+        today = c.execute("select current_date d").fetchone()["d"]
+    d = details(user, 1)
+    assert d["today"] == today.isoformat()
+    item = d["items"][0]["id"]
     act(user, 1, "skip", item=item, cycle=1)
     tick()
     assert details(user, 1)["items"][0]["status"] == "Deferred"
