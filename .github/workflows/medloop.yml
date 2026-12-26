@@ -27,13 +27,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr postgresql-client-16
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
       - run: npm ci && npm run lint && npm run test:web && npm run build && node tools/bundle_check.mjs
       - name: Install Python test dependencies and Chromium
         run: |
           pip install --only-binary=:all: -r requirements-test.lock
           python -m playwright install --with-deps chromium
-      - run: ruff check . && python tools/check_acceptance.py && python tools/drill.py
+      - name: Check source, acceptance evidence and database recovery
+        env:
+          PG_CLIENT_CONTAINER: ${{ job.services.postgres.id }}
+        run: ruff check . && python tools/check_acceptance.py && python tools/drill.py
       - name: Test against fresh CI service
         run: |
           python -c "from db import connect; c=connect(); db=c.__enter__(); assert not db.execute(\"select 1 from pg_tables where schemaname='public'\").fetchone()"
