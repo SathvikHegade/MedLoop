@@ -1,5 +1,10 @@
 # MedLoop engineering work
 
+- The Git root is the parent directory. The application is MedLoop-Test, and Render configuration belongs at the Git root with the application rootDir.
+- Keep Supabase application data and LangGraph checkpoints in the same private schema. Preserve PostgreSQL document bytes and transaction boundaries when changing storage.
+- Use direct or session-mode database pooling for checkpoint workflows. Keep runtime roles separate from the migration owner.
+- Read HANDOFF.md at session start and update it after each milestone. Preserve historical evidence in STATUS.md. Publication and resource creation require the consolidated deployment approval.
+
 When working on this assignment, read the supplied master prompt at `../MedLoop-Master-Prompt.md` and the local `README.md`. The approved visuals and original brief live in `../reference/` in the complete handoff. If those files are absent, use the supplied prompt and available source. Respect the user's current scope and environment permissions.
 
 - At the start, inspect `STATUS.md` if present and verify the previous result before resuming.

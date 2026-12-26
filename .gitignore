@@ -1,3 +1,21 @@
 # Keep local environment files with credentials out of version control.
 **/.env*
 !**/.env.example
+# Generated local code index; source architecture documentation is maintained separately.
+MedLoop-Test/graphify-out/
+.vscode/
+**/node_modules/
+**/__pycache__/
+**/.venv/
+**/dist/
+**/.pytest_cache/
+**/.ruff_cache/
+*.log
+*.log.*
+*.dump
+*.pgdump
+*.backup
+*.pem
+*.key
+*.pfx
+*.p12

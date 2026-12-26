@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Reviewed Graphify file-content SHA-256 values in historical generated cache"
+condition = "AND"
+paths = ['''^MedLoop-Test/graphify-out/cache/stat-index\.json$''']
+regexTarget = "match"
+regexes = ['''[a-f0-9]{64}''']

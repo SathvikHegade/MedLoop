@@ -2,6 +2,9 @@ name: Verify MedLoop
 on: [push, pull_request]
 permissions:
   contents: read
+defaults:
+  run:
+    working-directory: MedLoop-Test
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -61,6 +64,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -69,7 +74,7 @@ jobs:
           node-version: "24"
       - name: Check tracked files for secrets
         run: |
-          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.0 git --redact --no-banner /repo
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.0 git --config /repo/.gitleaks.toml --redact --no-banner /repo
       - name: Audit released Python and JavaScript dependencies
         run: |
           pip install --only-binary=:all: -r requirements-test.lock

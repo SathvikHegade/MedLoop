@@ -21,6 +21,10 @@ class PostgresDocuments:
             values(%s,%s,%s,%s,%s,%s,%s)""",
             (p, v, clean, text, raw, hashlib.sha256(raw).hexdigest(), f"rx/{t}/{p}/{v}"),
         )
+        c.execute(
+            "insert into document_archive_jobs(tenant,patient,version) values(%s,%s,%s)",
+            (t, p, v),
+        )
 
     def preview(self, c, p, v):
         doc = c.execute(

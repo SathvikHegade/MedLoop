@@ -1,10 +1,30 @@
-# MedLoop RC5 engineering, 26 December 2026
+# MedLoop publication, 26 December 2026
+
+## Current outcome
+
+Public GitHub publication is authorised and in progress. Verified account `SathvikHegade`; all six existing commits passed a redacted full-history Gitleaks scan. Generated local Graphify files are excluded from the new source tree without deleting the local graph. Twilio work is deferred and preserved outside the release candidate; external messaging remains simulated/off.
+
+Essential publication checks passed: production frontend build, bundle inspection, Ruff and workspace diagnostic scan (zero generated diagnostic files). The previous full-suite and browser results below remain historical; those runs were not repeated.
+
+One isolated deployment smoke check passed on disposable PostgreSQL 16: 12 migration records through 012 via the actual cloud migration entrypoint, private schema, API and worker startup, homepage/health responses, all five staff-role logins, unauthenticated access rejection and CSRF-header enforcement. Temporary processes and database were removed. No hosted migration or credentials are implied.
+
+Cloud release is blocked. The selected Supabase Free organisation already has two active projects, `DataForge` and `Secure_Note`, matching the published active-free limit. No unrelated project has been changed and no subscription purchase is authorised. The existing image security gate also remains closed (latest exact-image scan: 1 CRITICAL / 94 HIGH; stable upstream fixes remain unavailable). No hosted migrations, demo accounts, Render service or live application URL exist. The current root Blueprint is an earlier paid staging proposal, excluded from free-resource authorisation.
+
+Next: verify the public push and remote commit, record the authoritative capacity result, and report exact blockers. Do not repeat full suites, provision paid resources, bypass security gates or expose the local training configuration publicly.
+
+## Historical RC5 engineering
 
 ## RC5 active milestone
 
-Recovered HEAD 753f467 and existing RC5 work. Current migration history is through 012. The exact release candidate was built and scanned: `sha256:c8aa4f5dd510480236a9a92f5f1d669c5bc935bdc54978c27196f9d93e619244`; Trivy reports 0 CRITICAL and 0 HIGH for this runtime image. Python remains Pillow 13.0.0 / CVE-2026-137940, and Trixie libxml2 CVE-2026-6653 remains open. Production remains blocked.
+Current Git HEAD: `82f31ac`. Existing RC5 changes remain uncommitted; preserve the staged workflow rename and other worktree changes. Migration history is through 012.
 
-Verified in this pass: Dockerfile build, 5 frontend tests, production frontend build, Ruff, cfn-lint, Graphify refresh, 53 settings/RC5 tests plus 7 of 8 focused RC5 tests (the remaining Tesseract-dependent browser/seed test is blocked on the host tool), and headed public refill-demo QA at 390px. The existing 8003 stack returned 403/503 for connected database operations, so it was not used as a successful lifecycle result. M1 is complete except upstream dependency fixes; M2 private archive preparation is present; M3, M4 and M5 remain pending external approval and complete suite prerequisites.
+Latest verified: full backend suite **140 passed in 273.06 seconds** on fresh PostgreSQL 16 tmpfs; frontend lint, **5 tests**, production TypeScript/Vite build and bundle check passed; Ruff check/format passed for both changed Python files. Render's official JSON Schema 2020-12 accepts the updated Blueprint. The production-UI candidate `sha256:69b8c55ffe66219a6508079d035e1f2666a75f1ed9bbc577c92e18947c87fa89` contains no training marker.
+
+Unfiltered Trivy 0.77.0 scan of that exact image: **1 CRITICAL, 94 HIGH, 200 MEDIUM, 175 LOW, 32 UNKNOWN**; no CRITICAL/HIGH finding has a listed fix. Debian Trixie libxml2 CVE-2026-6653 and Pillow 13.0.0 CVE-2026-137940 remain unresolved. Exact scan rows and SBOM are `acceptance/evidence/2026-12-26-rc5-image-findings.csv` and `acceptance/evidence/2026-12-26-rc5-image-sbom.cdx.json`. Keep staging and production security gates closed.
+
+The root `render.yaml` now uses distinct API/worker/migration DSNs and runs `python -B cloud_entry.py migrate` in the paid API pre-deploy phase. No remote workspace was selected; no source was published, no resources were created, and no charges or deployment occurred. Planning cost is about $14/month for Render plus eligible free Supabase, or around $34/month with an additional paid Supabase project in an existing Pro organisation, before usage/tax.
+
+Next: verify the 16-step headed fictional RC5 lifecycle on a fresh isolated Compose project (not port 8003); run the migration launcher against disposable PostgreSQL; then review diffs and prepare exact destination/cost/security approvals. Production approval remains separate.
 
 ## Takeover verification checkpoint, late 25 December
 

@@ -54,12 +54,33 @@ def snapshot(name):
 
 def restore(archive):
     dest = fresh()
-    subprocess.run(["pg_restore", "-x", "-O", "-e", "-d", dest, str(archive)], env=env, check=True)
+    container = os.getenv("PG_CLIENT_CONTAINER")
+    if container:
+        with archive.open("rb") as source:
+            subprocess.run(
+                client("pg_restore", "-x", "-O", "-e", "-d", dest),
+                stdin=source, env=env, check=True,
+            )
+    else:
+        subprocess.run(["pg_restore", "-x", "-O", "-e", "-d", dest, str(archive)], env=env, check=True)
     return dest
 
 
+def client(program, *arguments):
+    return [
+        os.getenv("DOCKER_EXECUTABLE", "docker"), "exec", "-i",
+        "-e", "PGHOST=127.0.0.1", "-e", "PGPORT=5432",
+        "-e", "PGUSER", "-e", "PGPASSWORD", os.environ["PG_CLIENT_CONTAINER"],
+        program, *arguments,
+    ]
+
+
 def backup(src, path):
-    subprocess.run(["pg_dump", "-Fc", "-f", str(path), src], env=env, check=True)
+    if os.getenv("PG_CLIENT_CONTAINER"):
+        with path.open("xb") as target:
+            subprocess.run(client("pg_dump", "-Fc", src), stdout=target, env=env, check=True)
+    else:
+        subprocess.run(["pg_dump", "-Fc", "-f", str(path), src], env=env, check=True)
 
 
 source = fresh()

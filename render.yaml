@@ -1,0 +1,107 @@
+# HISTORICAL PAID STAGING PROPOSAL — NOT THE FREE PORTFOLIO DEPLOYMENT.
+# The final brief authorises free resources only. Do not apply this Blueprint.
+# Supabase free capacity and image security gates currently block public deployment.
+# Preserve this earlier proposal for reference; a free single-service demo needs
+# an integrated supervised worker and restricted fictional accounts before approval.
+services:
+  - type: web
+    name: medloop-staging-api
+    runtime: docker
+    rootDir: MedLoop-Test
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python -B cloud_entry.py api
+    preDeployCommand: python -B cloud_entry.py migrate
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/health
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: UI_BUILD
+        value: build
+      - key: MEDLOOP_MODE
+        value: staging
+      - key: MEDLOOP_API_DSN
+        sync: false
+      - key: MEDLOOP_MIGRATION_DSN
+        sync: false
+      - key: MEDLOOP_DATABASE_CA
+        sync: false
+      - key: PUBLIC_ORIGIN
+        sync: false
+      - key: SESSION_COOKIE
+        value: __Host-medloop-staging
+      - key: DATABASE_SCHEMA
+        value: medloop_private
+      - key: DATABASE_POOL_MODE
+        value: session
+      - key: DB_POOL_MIN
+        value: "1"
+      - key: DB_POOL_MAX
+        value: "4"
+      - key: DOCUMENT_ARCHIVE
+        value: "off"
+      - key: ACCOUNT_EMAIL
+        value: "off"
+      - key: EXTERNAL_COMMUNICATIONS
+        value: "off"
+      - key: DELIVERY_SMS
+        value: "off"
+      - key: DELIVERY_WHATSAPP
+        value: "off"
+      - key: MEDLOOP_FILE_LOGS
+        value: "0"
+  - type: worker
+    name: medloop-staging-worker
+    runtime: docker
+    rootDir: MedLoop-Test
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python -B cloud_entry.py worker
+    autoDeployTrigger: "off"
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: UI_BUILD
+        value: build
+      - key: MEDLOOP_MODE
+        value: staging
+      - key: MEDLOOP_WORKER_DSN
+        sync: false
+      - key: MEDLOOP_DATABASE_CA
+        sync: false
+      - key: PUBLIC_ORIGIN
+        fromService:
+          type: web
+          name: medloop-staging-api
+          envVarKey: PUBLIC_ORIGIN
+      - key: SESSION_COOKIE
+        value: __Host-medloop-staging
+      - key: DATABASE_SCHEMA
+        value: medloop_private
+      - key: DATABASE_POOL_MODE
+        value: session
+      - key: DB_POOL_MIN
+        value: "1"
+      - key: DB_POOL_MAX
+        value: "4"
+      - key: DOCUMENT_ARCHIVE
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: medloop-prescriptions
+      - key: MEDLOOP_STORAGE_KEY
+        sync: false
+      - key: ACCOUNT_EMAIL
+        value: "off"
+      - key: EXTERNAL_COMMUNICATIONS
+        value: "off"
+      - key: DELIVERY_SMS
+        value: "off"
+      - key: DELIVERY_WHATSAPP
+        value: "off"
+      - key: MEDLOOP_FILE_LOGS
+        value: "0"

@@ -181,6 +181,10 @@ def metrics(c):
     totals["mail_unknown"] = c.execute(
         "select count(*) total from account_mail_delivery where state='unknown'"
     ).fetchone()["total"]
+    totals["archive"] = c.execute(
+        """select count(*) filter(where state in ('queued','retry','leased')) pending,
+        count(*) filter(where state='failed') failures from document_archive_jobs"""
+    ).fetchone()
     stats = pool().get_stats()
     totals.update(connections=stats.get("pool_size", 0), waiting=stats.get("requests_waiting", 0))
     totals["alerts"] = [
@@ -189,6 +193,10 @@ def metrics(c):
             (not totals["worker"], "Worker heartbeat overdue. Inspect the worker."),
             (totals["oldest"] > 120, "Queue older than two minutes. Check provider availability."),
             (totals["failures"], "Check failed and unknown submissions before replay."),
+            (
+                totals["archive"]["failures"],
+                "Private document archival failed. Check storage access and retry reconciliation.",
+            ),
             (
                 totals["mail_unknown"],
                 "Account mail has an uncertain outcome. Reconcile with the mail provider before reissuing.",

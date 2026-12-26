@@ -1,16 +1,39 @@
-# MedLoop RC5 Handoff
+# MedLoop publication handoff
 
-Updated 26 December 2026. Git root is D:/MediCare. Application source is MedLoop-Test.
+## Publication checkpoint — 26 December 2026
 
-Active milestone is M3 verification/M4 deployment preparation. Starting HEAD is 753f467, beyond the supplied 831dccc baseline. Existing Dockerfile changes now include stable package upgrade, pip 26.3.1 and removal of build-only tooling. Additional RC5 work includes `staging_db.py` in the image and migration 012.
+The final publication brief supersedes the earlier Twilio and paid-staging plans. Public GitHub publication under `SathvikHegade/MedLoop` and isolated free resources are authorised. Paid resources, live providers and real healthcare activation are not authorised.
 
-Render and Supabase MCP read-only discovery succeeded. Two Render workspaces are available and the intended workspace is awaiting the user's selection. Supabase has five existing unrelated projects and no medloop-staging project. No resources were changed. There is no Git remote.
+- Verified GitHub identity: `SathvikHegade`; the requested repository did not exist at inspection. Publication is in progress; record the verified remote commit after push.
+- Gitleaks 8.30.0 scanned all six existing commits with full history and redacted output: zero findings using the reviewed SHA-256 cache-value allowlist. Generated Graphify output is now untracked and ignored, preserved locally. Source, migrations and historical acceptance evidence remain intact.
+- Essential current checks passed: TypeScript/Vite production build, production asset inspection, Ruff and workspace diagnostics (zero diagnostic files). No full suite, browser walkthrough or performance benchmark was repeated for publication. Earlier 140 backend passes and five frontend passes remain historical evidence.
+- A single disposable PostgreSQL 16 smoke check passed the real `cloud_entry.py migrate` entrypoint (12 migration records through 012), private-schema preparation, API and worker startup, frontend/health HTTP 200, five fictional staff-role logins, unauthenticated HTTP 401 and missing-CSRF-header HTTP 403. The temporary database and processes were stopped; this does not establish hosted readiness or issue usable hosted credentials.
+- Twilio is deferred. Its unfinished changes were preserved outside the repository in the OS temporary directory and removed from the release candidate. The interrupted focused run was not accepted as release evidence. Simulation and migration history through 012 are retained.
+- Supabase MCP access works for `SathvikHegade's Org` (`rascbguzklfdykjropqp`, Free). `DataForge` and `Secure_Note` are both active. The documented two-active-free-project allowance is exhausted; the generic $0 project quote does not establish capacity. No existing project was changed. Do not upgrade, pause or repurpose projects.
+- Reconfirmed Render workspaces; retain the earlier user selection `sathvik` (`tea-d4o1p7q4d50c73a6dbhg`). The current root Blueprint is the historical paid staging proposal and must not be applied for this free portfolio request. No Render service has been created.
+- Public runtime exposure remains blocked by the exact-image security gate: 1 CRITICAL / 94 HIGH in the latest scan. Current Debian and Pillow advisories still show no compatible stable fix. Commercial integration and clinical-production reviews are deferred and are not additional blockers for a fictional demo.
 
-Current changes add a configurable PORT, bounded database pools, a private schema for database and LangGraph checkpoints, an asynchronous Supabase private archive through migration 012, a restart-safe cloud secret entry point and a root Render Blueprint. The exact candidate image is `sha256:c8aa4f5dd510480236a9a92f5f1d669c5bc935bdc54978c27196f9d93e619244`; final Trivy CRITICAL/HIGH scan is clean.
+Next: finish the reviewed source commit and public push, verify anonymous repository access and exact commit, then record the Supabase capacity result and final cloud status. Once free capacity and security gates are resolved, prepare a restricted fictional demo with private administrator credentials, controlled uploads, no public onboarding and a single free web process supervising the durable worker. Do not deploy the current local training configuration publicly or silently omit worker processing.
 
-The current stable advisories still list Pillow 13.0.0 and Trixie libxml2 as open. Preserve the user's decision to wait for a stable fix. Do not use testing packages or waive the gate. See acceptance/evidence/2026-12-26-security-review.md. Docker Desktop was started successfully and reports 29.7.2, enabling the pending exact-image build and scan.
+The RC5 notes below are historical and do not authorise the earlier paid architecture or additional full walkthroughs.
 
-Next steps: resolve the host Tesseract prerequisite, run the full disposable-database suite with visible warnings, complete the headed fictional lifecycle on an isolated RC5 stack, finish private-schema grant validation, and review secrets/diffs. Then assemble the publication and provisioning approval request. No push, Render/Supabase resource creation or deployment is authorized.
+Updated 26 December 2026. Git root is `D:\MediCare`; application source is `D:\MediCare\MedLoop-Test`.
+
+Current Git HEAD is `82f31ac`, beyond the supplied `831dccc` baseline. Preserve the existing RC5 worktree, including the staged workflow rename; no remote is configured. The latest deployment changes are uncommitted and scoped to `cloud_entry.py`, root `render.yaml`, deployment tests, and release evidence/docs.
+
+## Latest verified milestone
+
+- `cloud_entry.py` now selects a distinct API, worker, or migration DSN, strips all database secrets from the child process environment, and routes migration through `staging_db.py migrate`. `render.yaml` uses the paid API plan required for pre-deploy migrations, sets `python -B cloud_entry.py migrate`, and gives API, worker and migration separate credentials. Automatic deploys remain off.
+- Six focused launcher regressions passed. The full backend suite passed **140 tests in 273.06 seconds** against a fresh PostgreSQL 16 container using tmpfs; no pytest warnings were emitted. The earlier failed attempt used an incorrect test mode and exposed DSN test-environment leakage; the test now restores `DATABASE_URL_FILE`, and the rerun passed.
+- Frontend Prettier lint, **5 Node tests**, TypeScript/Vite production build and asset bundle check passed. The production build emitted two non-fatal upstream `"use client"` bundler notices. Ruff check and format check passed on both changed Python files.
+- The Render Blueprint passed the current official Render JSON Schema 2020-12 fetched on 26 December. CLI semantic validation was not run because no Render workspace is selected in the CLI.
+- Local production-UI image digest: `sha256:69b8c55ffe66219a6508079d035e1f2666a75f1ed9bbc577c92e18947c87fa89`; built with `UI_BUILD=build`, with no training marker. Exact Trivy 0.77.0 scan used the current DB and no `--ignore-unfixed`: **502 findings (1 CRITICAL, 94 HIGH, 200 MEDIUM, 175 LOW, 32 UNKNOWN)**. No CRITICAL/HIGH result lists a fixed version. Current full CSV and CycloneDX SBOM are in `acceptance/evidence/2026-12-26-rc5-image-findings.csv` and `acceptance/evidence/2026-12-26-rc5-image-sbom.cdx.json`.
+- `CVE-2026-6653` remains on Trixie libxml2 `2.12.7+dfsg+really2.9.14-2.1+deb13u3`; Debian still marks Trixie vulnerable and lists no stable fix. Pillow `13.0.0` remains affected by `CVE-2026-137940`; GitHub lists no patched release. The prior wait-for-stable-fix decision stands. Production and staging security gates stay closed.
+- No migration was run against a hosted target; no GitHub publication, Render/Supabase project, charge or deployment occurred. Proposed Render compute is about $14/month; Supabase may be $0 only if a Free slot/quota is available, otherwise budget roughly $20/month incremental for an additional project in an existing Pro organisation. See `docs/release-operations.md`.
+
+## Exact next action
+
+Run the 16-step headed RC5 fictional staff lifecycle only on a fresh isolated Compose project and synthetic env file, never port 8003. Then review the complete diff, validate the actual migration entrypoint on disposable PostgreSQL, and prepare the consolidated approval request covering Render workspace, Supabase destination/quota and cost, private GitHub destination, exact release commit, and open vulnerabilities. Do not publish, provision, spend, or deploy before approval; production remains separately locked.
 
 ## Historical RC4 handoff
 

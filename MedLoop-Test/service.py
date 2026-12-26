@@ -585,6 +585,7 @@ if __name__ == "__main__":
     from accounts import drain_accounts
     from mail_transport import drain as drain_mail
     from settings import validate
+    from supabase_storage import archive_pending
 
     validate()
     stop = Event()
@@ -597,6 +598,7 @@ if __name__ == "__main__":
             diagnostics.report("account_retry")
         try:
             tick()
+            archive_pending()
         except Exception:
             diagnostics.report("worker_retry")
         stop.wait(10)

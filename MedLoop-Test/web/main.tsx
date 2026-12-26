@@ -109,7 +109,7 @@ function Workspace({ plan }: { plan?: string[] }) {
     [show, toggle] = useS(false),
     [filter, FilterBy] = useS("All statuses"),
     [sort, Sort] = useS(false),
-    [patient, P] = useS(location.hash === patientHash),
+    [patient, P] = useS(training && location.hash === patientHash),
     [count, C] = useS(1),
     [reply, R] = useS("");
   async function run(task) {
@@ -179,7 +179,7 @@ function Workspace({ plan }: { plan?: string[] }) {
   useEffect(() => {
     if (demo) return undefined;
     const route = () => {
-      P(location.hash === patientHash);
+      P(training && location.hash === patientHash);
       M("");
       toggle(false);
     };
@@ -237,7 +237,7 @@ function Workspace({ plan }: { plan?: string[] }) {
                 </a>
                 <a href="#activate">Activate your account</a>
                 <a href="#organisation">Register an organisation</a>
-                <a href={patientHash}>Use an invitation</a>
+                {training && <a href={patientHash}>Use an invitation</a>}
               </div>
             )}
             <form
@@ -362,11 +362,15 @@ function Workspace({ plan }: { plan?: string[] }) {
                   <a className="access-wide" href="#organisation">
                     Register an organisation <ArrowRight />
                   </a>
-                  <h3>Patient access</h3>
-                  <a className="access-wide" href={patientHash}>
-                    Use an invitation <ArrowRight />
-                  </a>
-                  {patientHelp}
+                  {training && (
+                    <>
+                      <h3>Patient access</h3>
+                      <a className="access-wide" href={patientHash}>
+                        Use an invitation <ArrowRight />
+                      </a>
+                      {patientHelp}
+                    </>
+                  )}
                 </div>
               )}
               <ShieldCheck />

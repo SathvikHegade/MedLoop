@@ -1,5 +1,9 @@
 # MedLoop | Local release candidate
 
+For the recruiter overview, project architecture and current publication status, see the [repository README](../README.md). This document covers local training operation. There is currently no hosted demo; never expose this unrestricted local training configuration as the public portfolio service.
+
+RC5 deployment preparation targets Render and a new isolated Supabase project. The [operations guide](docs/release-operations.md) covers the root Blueprint, private database schema, migration roles and private document archival. [HANDOFF.md](HANDOFF.md) records the current task and verification state. Security release gates remain closed.
+
 **RC3 account access** is available in the connected app. See the [account walkthrough and evidence](ACCOUNT-ACCESS.md) and [A01–A06 results](acceptance/access.json). The report below records RC2. For the new browser checks use a fresh test project, separate from any existing installation.
 
 [Verification report](REPORT.md) · [Architecture and API](ENGINEERING.md) · [Operator guide](OPERATIONS.md) · [Scenario evidence](acceptance/results.json)

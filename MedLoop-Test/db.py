@@ -4,10 +4,21 @@ import secrets
 from functools import lru_cache
 from pathlib import Path
 
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from settings import training, validate
+
+
+def connection_options():
+    schema = os.getenv("DATABASE_SCHEMA", "public")
+    return f"-c timezone=Asia/Kolkata -c statement_timeout=15000 -c search_path={schema},pg_catalog"
+
+
+def checkpoint_connection():
+    return make_conninfo(os.environ["DATABASE_URL"], options=connection_options())
 
 
 @lru_cache(maxsize=1)
@@ -16,13 +27,11 @@ def pool():
     return ConnectionPool(
         os.environ["DATABASE_URL"],
         open=True,
-        min_size=1,
-        max_size=10,
+        min_size=int(os.getenv("DB_POOL_MIN", "1")),
+        max_size=int(os.getenv("DB_POOL_MAX", "10")),
         timeout=5,
         max_waiting=40,
-        kwargs=dict(
-            row_factory=dict_row, options="-c timezone=Asia/Kolkata -c statement_timeout=15000"
-        ),
+        kwargs=dict(row_factory=dict_row, options=connection_options()),
     )
 
 
@@ -59,6 +68,9 @@ def init():
 
     with connect() as db:
         db.execute("select pg_advisory_xact_lock(913137)")
+        schema = os.getenv("DATABASE_SCHEMA", "public")
+        if schema != "public":
+            db.execute(sql.SQL("create schema if not exists {}").format(sql.Identifier(schema)))
         db.execute(
             "create table if not exists migrations(name text primary key,sha text not null, applied timestamptz default now())"
         )
@@ -87,7 +99,7 @@ def init():
             db.execute(
                 "insert into migrations(name,sha) values(%s,%s)", (path.name, digest(content))
             )
-    with PostgresSaver.from_conn_string(os.environ["DATABASE_URL"]) as saver:
+    with PostgresSaver.from_conn_string(checkpoint_connection()) as saver:
         saver.setup()
 
 

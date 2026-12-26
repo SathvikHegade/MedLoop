@@ -1,6 +1,7 @@
 """Process settings. Staging is an isolated rehearsal with pre-provisioned accounts."""
 
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -26,6 +27,29 @@ def validate():
     environment = mode()
     if environment not in ("training", "test", "staging", "production"):
         raise RuntimeError("Set MEDLOOP_MODE explicitly")
+    if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", os.getenv("DATABASE_SCHEMA", "public")):
+        raise RuntimeError("Invalid DATABASE_SCHEMA setting")
+    pool_min = os.getenv("DB_POOL_MIN", "1")
+    pool_max = os.getenv("DB_POOL_MAX", "10")
+    if not all(value.isascii() and value.isdigit() for value in (pool_min, pool_max)):
+        raise RuntimeError("Invalid database connection pool bounds")
+    if not 1 <= int(pool_min) <= int(pool_max) <= 20:
+        raise RuntimeError("Invalid database connection pool bounds")
+    if os.getenv("DATABASE_POOL_MODE", "session") not in ("session", "direct"):
+        raise RuntimeError("Use direct or session pooling for durable workflow checkpoints")
+    archive = os.getenv("DOCUMENT_ARCHIVE", "off")
+    if archive not in ("off", "supabase"):
+        raise RuntimeError("Invalid DOCUMENT_ARCHIVE setting")
+    if archive == "supabase":
+        if training():
+            raise RuntimeError("External document archives are forbidden in training")
+        if not re.fullmatch(r"https://[a-z0-9]{20}\.supabase\.co", os.getenv("SUPABASE_URL", "")):
+            raise RuntimeError("Invalid private Supabase archive origin")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,62}", os.getenv("SUPABASE_STORAGE_BUCKET", "")):
+            raise RuntimeError("Invalid private archive bucket")
+        secret_file = Path(os.getenv("SUPABASE_STORAGE_KEY_FILE", ""))
+        if not secret_file.is_absolute() or not secret_file.is_file():
+            raise RuntimeError("Private document archives require a managed backend secret")
     for name in ("REMINDER_DAYS", "FOLLOW_UP_DAYS"):
         _bounded_days(name, "5" if name == "REMINDER_DAYS" else "10")
     if os.getenv("MEDLOOP_FILE_LOGS", "0") not in ("0", "1"):

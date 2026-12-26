@@ -1,4 +1,21 @@
-# RC5 security review, 26 December 2026
+# RC5 security and deployment review, 26 December 2026
+
+## Current exact candidate
+
+Verified against the current local source at Git HEAD `82f31ac` plus the uncommitted deployment changes described in `HANDOFF.md`. No registry push, cloud resource creation, charge, or deployment occurred.
+
+- Built production candidate digest: `sha256:69b8c55ffe66219a6508079d035e1f2666a75f1ed9bbc577c92e18947c87fa89`. The local build supplied `UI_BUILD=build`; `/app/dist/training` is absent. Base images resolved to Node `24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4e5dad66156fc2016bc05602f07d688cf2c0202` and Python `3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76`.
+- Runtime inventory: Python `3.12.16`, Pillow `13.0.0`, Debian `13.8`, libxml2 `2.12.7+dfsg+really2.9.14-2.1+deb13u3`.
+- Trivy `0.77.0` scanned the exported exact image using the database updated `2026-12-26T07:15:28Z` and downloaded `2026-12-26T09:19:40Z`. This scan did not use `--ignore-unfixed` or severity filters. It reports **502 findings: 1 CRITICAL, 94 HIGH, 200 MEDIUM, 175 LOW and 32 UNKNOWN**. None of the 95 CRITICAL/HIGH entries lists a fixed version. The complete findings are in [the exact scan CSV](2026-12-26-rc5-image-findings.csv); the corresponding CycloneDX inventory is [the exact image SBOM](2026-12-26-rc5-image-sbom.cdx.json).
+- The CRITICAL finding is `CVE-2026-6653` in the installed Trixie libxml2 package. Debian's tracker still marks the Trixie version vulnerable and labels it `<no-dsa> (Minor issue)`; the fix is listed for Forky/Sid, not stable Trixie. Trivy rates it CRITICAL. Do not mix testing/unstable packages or treat the Debian note as a fix.
+- The image also has 94 HIGH findings, with no fixes listed in this scan. Production/staging security gates remain closed; build-tool package removal does not remediate these OS-package findings.
+- Trivy reports `CVE-2026-137940` for Pillow `13.0.0` at MEDIUM. GitHub's reviewed advisory affects all releases `<=13.0.0` and lists no patched release. Upstream's fix commit is not a published package. The application upload path accepts PNG/JPEG and does not use `ImageMath`, which narrows direct reachability but does not remediate the dependency.
+- `pip-audit -r requirements.lock` independently reports the same single Pillow vulnerability. No dependency or base-image change was made because no compatible stable fix was verified.
+- The Render Blueprint passed the current official Render JSON Schema locally. The candidate API and worker remain proposals only; no Render workspace was selected in the CLI and no cloud action was taken.
+
+The prior sections below are historical checkpoints and must not supersede this unfiltered exact-image scan.
+
+## Historical review checkpoint
 
 Git HEAD at this review was `753f4673943786768684fb9ee6dd3621f2aca503`. The pre-existing Dockerfile modification was inspected and preserved. RC5 follow-up added an exact setuptools/build-tool remediation and staging module copy to the Dockerfile.
 
@@ -20,7 +37,7 @@ The current release needs a reviewed-tree build, base and output digests, SBOM a
 
 The restricted shell did not resolve Docker or the virtual environment's base Python. A read-only probe outside that shell confirmed Python 3.12.10 and the existing virtual environment work. Docker CLI is installed under the user's DockerDesktop application directory. Its version probe failed because the `dockerDesktopLinuxEngine` named pipe was unavailable. This is an engine availability issue after resolving the CLI path. No container, database, volume or environment configuration was changed by this review.
 
-## RC5 exact-image follow-up
+## Earlier filtered RC5 scan (superseded)
 
 - Docker Desktop was restarted and the Linux engine returned. The RC5 production candidate was built from the reviewed source as `medloop:rc5-review`.
 - Final runtime image digest: `sha256:c8aa4f5dd510480236a9a92f5f1d669c5bc935bdc54978c27196f9d93e619244`. Repository digest: `medloop@sha256:c8aa4f5dd510480236a9a92f5f1d669c5bc935bdc54978c27196f9d93e619244`.

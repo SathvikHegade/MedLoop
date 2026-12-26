@@ -96,7 +96,9 @@ def user(request: Request):
             (digest(request.cookies.get(COOKIE, "")),),
         ).fetchone()
         check(
-            u and (u["role"] == "platform" or governance.permitted(c, u["tenant"])),
+            u
+            and (training() or u["role"] != "patient")
+            and (u["role"] == "platform" or governance.permitted(c, u["tenant"])),
             "Sign in required",
             401,
         )
@@ -147,6 +149,7 @@ def login(body: Login, request: Request, response: Response):
                 )
             patient = None
         else:
+            check(training(), "Staff sign-in required", 401)
             r = c.execute(
                 """select id,reusable_demo,tenant from patients where access_hash=%s
                   and ((reusable_demo and %s) or invitation_until>now())
