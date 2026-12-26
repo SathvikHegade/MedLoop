@@ -1,6 +1,6 @@
 # MedLoop | Local release candidate
 
-For the recruiter overview, project architecture and current publication status, see the [repository README](../README.md). This document covers local training operation. There is currently no hosted demo; never expose this unrestricted local training configuration as the public portfolio service.
+The [repository README](../README.md) describes the system architecture, workflows and development status. This guide covers local training with synthetic records.
 
 RC5 deployment preparation targets Render and a new isolated Supabase project. The [operations guide](docs/release-operations.md) covers the root Blueprint, private database schema, migration roles and private document archival. [HANDOFF.md](HANDOFF.md) records the current task and verification state. Security release gates remain closed.
 

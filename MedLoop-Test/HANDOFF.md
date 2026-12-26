@@ -1,5 +1,9 @@
 # MedLoop publication handoff
 
+## Repository documentation
+
+The root README describes the implemented architecture, fulfilment workflow and database relationships. It links to the local walkthrough and release records. The three diagrams are based on the application source and SQL migrations. Historical publication and deployment evidence follows below.
+
 ## Publication checkpoint — 26 December 2026
 
 The final publication brief supersedes the earlier Twilio and paid-staging plans. Public GitHub publication under `SathvikHegade/MedLoop` and isolated free resources are authorised. Paid resources, live providers and real healthcare activation are not authorised.

@@ -1,7 +1,7 @@
 # MedLoop architecture map
 
 Reviewed 25 December 2026 against Git HEAD `831dccc590a9038bfb22d37d6ce22ca46984ef87`.
-The code knowledge graph is [graphify-out/graph.json](../graphify-out/graph.json), generated with Graphify 0.9.112 in code-only mode: 1,431 nodes and 3,656 edges. SQL extraction was enabled with the optional tree-sitter SQL parser. Graphify excluded 34 documentation files and 36 image assets; the architecture below is based on direct source tracing as well as that structural graph.
+The local code index, `graphify-out/graph.json`, is generated outside the tracked source tree. The original review used Graphify 0.9.112 with SQL extraction and recorded 1,431 nodes and 3,656 edges. This architecture map also draws on direct source tracing. See the [repository README](../../README.md) for the current diagrams.
 
 ## Request and trust boundaries
 
