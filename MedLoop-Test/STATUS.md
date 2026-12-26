@@ -2,7 +2,7 @@
 
 ## Current outcome
 
-Public GitHub publication is authorised and in progress. Verified account `SathvikHegade`; all six existing commits passed a redacted full-history Gitleaks scan. Generated local Graphify files are excluded from the new source tree without deleting the local graph. Twilio work is deferred and preserved outside the release candidate; external messaging remains simulated/off.
+Public GitHub publication is verified: https://github.com/SathvikHegade/MedLoop, branch `master`, source release commit `16c95d483c070dc8fbce562e7b1059610d7b9eab`. Anonymous API/page access returned HTTP 200 and the remote source commit matched local HEAD. All seven source-history commits and staged changes passed redacted Gitleaks scans. Generated local Graphify files are excluded from the new source tree without deleting the local graph. Twilio work is deferred and preserved outside the release candidate; external messaging remains simulated/off. This documentation follow-up advances HEAD; publication commits skip heavy CI and do not claim a fresh hosted Actions result.
 
 Essential publication checks passed: production frontend build, bundle inspection, Ruff and workspace diagnostic scan (zero generated diagnostic files). The previous full-suite and browser results below remain historical; those runs were not repeated.
 
@@ -10,7 +10,9 @@ One isolated deployment smoke check passed on disposable PostgreSQL 16: 12 migra
 
 Cloud release is blocked. The selected Supabase Free organisation already has two active projects, `DataForge` and `Secure_Note`, matching the published active-free limit. No unrelated project has been changed and no subscription purchase is authorised. The existing image security gate also remains closed (latest exact-image scan: 1 CRITICAL / 94 HIGH; stable upstream fixes remain unavailable). No hosted migrations, demo accounts, Render service or live application URL exist. The current root Blueprint is an earlier paid staging proposal, excluded from free-resource authorisation.
 
-Next: verify the public push and remote commit, record the authoritative capacity result, and report exact blockers. Do not repeat full suites, provision paid resources, bypass security gates or expose the local training configuration publicly.
+Render workspace `sathvik` was checked; no MedLoop service exists and unrelated services remain unchanged. No infrastructure cost was incurred. A free-only demo targets $0 within quotas once capacity and security blockers are resolved; the historical paid Blueprint is not an authorised or completed free-demo configuration. No usable hosted account credentials have been issued.
+
+Next: owner resolution of free Supabase capacity, then stable security remediation and a restricted free-demo launcher/configuration before cloud provisioning. Do not repeat full suites, provision paid resources, bypass security gates or expose the local training configuration publicly.
 
 ## Historical RC5 engineering
 

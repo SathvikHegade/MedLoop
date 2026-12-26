@@ -6,7 +6,7 @@ MedLoop is a college portfolio project for coordinating prescription review, pha
 
 ## Release status
 
-Source: [SathvikHegade/MedLoop](https://github.com/SathvikHegade/MedLoop).
+Source: [SathvikHegade/MedLoop](https://github.com/SathvikHegade/MedLoop). Published publicly on 26 December 2026; anonymous repository access and the pushed source commit were verified.
 
 Live application and backend URLs: **not deployed**. Public hosting is blocked by the current image security gate and unavailable Supabase free-project capacity. No hosted demo credentials have been issued. The existing root `render.yaml` describes an earlier **paid staging proposal**, not an authorised free portfolio deployment; do not apply it for the free demo.
 
@@ -67,6 +67,8 @@ There is currently no public application login. A hosted release must use separa
 ## Verification and limitations
 
 Historical RC5 verification records **140 backend tests passed**, five frontend tests, a production build and bundle inspection. Earlier browser evidence covers role workflows and responsive layouts. These are historical results, not proof of a hosted deployment. See [HANDOFF](MedLoop-Test/HANDOFF.md), [STATUS](MedLoop-Test/STATUS.md), [acceptance evidence](MedLoop-Test/acceptance/results.json) and the [security review](MedLoop-Test/acceptance/evidence/2026-12-26-security-review.md).
+
+Publication checks passed on 26 December: full-history and staged-change secret scans, production build, bundle inspection, Python lint and diagnostic-file hygiene. One disposable PostgreSQL smoke check applied the 12 migration records through 012 and verified API/worker startup, frontend/health responses, five role logins and authentication/CSRF rejection. It did not use a hosted database or repeat the full regression suite. Publication commits skip automatic heavy CI as requested; no new hosted Actions result is claimed.
 
 The latest exact-image scan records 1 critical and 94 high findings, with no listed fixes in that scan. The release gate remains closed. Supabase currently has two active Free projects, exhausting the documented free-project allowance. Existing unrelated projects will not be paused or repurposed. There is no paid infrastructure approval.
 
