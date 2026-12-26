@@ -1,140 +1,224 @@
-# MedLoop
+# 💊 MedLoop
 
-MedLoop connects clinics, pharmacies and dispatch teams in a shared prescription fulfilment workflow. It keeps the approved prescription, stock reservation, delivery outcome and next refill linked so that each team can act on the same record within its permissions.
+**A web app that tracks prescription refills from review to delivery, and works out the next reminder for each medicine separately.**
 
-## Key Features
+> [!WARNING]
+> **Not production ready.** MedLoop runs locally with sample data. More implementation and verification are needed before real or clinical use.
 
-- **Organisation and staff management** — organisation review, staff access and recovery, role-based permissions and record assignments.
-- **Prescription management** — versioned uploads, OCR-assisted review, approval, clarification and recall.
-- **Pharmacy coordination and inventory** — assigned pharmacy partners, stock levels, expiry-aware batch selection and transactional reservation.
-- **Fulfilment and dispatch** — packing, delivery windows, courier checkpoints, estimated arrival, failed delivery, retry and partial handover.
-- **Recurring refills** — per-item depletion estimates, scheduled offers, reminders and deferral warnings.
-- **Background processing and notifications** — durable queues, consent checks and simulated SMS and WhatsApp updates.
-- **Audit history** — order transitions, stock movements, consent choices and administrative actions.
+## ⚙️ How it works, behind the scenes
 
-## Technology Stack
+**1. The clinic visit.** After treatment, the patient is prescribed medicines to keep taking. Clinic staff explain the refill service, the patient agrees, and staff record consent and upload the prescription. This sends it to their pharmacy partner for review.
+*Behind the scenes:* the app saves the image and gives the prescription a version number.
 
-| Layer | Technologies |
-| --- | --- |
-| Frontend | React, TypeScript, Vite |
-| Backend | Python 3.12, FastAPI, Pydantic, Uvicorn |
-| Data | PostgreSQL 16 in local Compose, psycopg connection pooling, SQL migrations |
-| Workflow and documents | LangGraph with PostgreSQL checkpoints, Tesseract OCR, Pillow |
-| Infrastructure | Docker and Docker Compose, separate API and worker processes |
-| Testing and quality | pytest, Playwright, Node.js test runner, axe-core, Ruff, Prettier, GitHub Actions |
+**2. The pharmacy check.** Pharmacy staff receive the case. A pharmacist compares the text with the image, fixes mistakes and confirms how long each pack should last. The patient's details and delivery address are kept in the patient's record.
+*Behind the scenes:* Tesseract reads the text, and LangGraph holds the review until the pharmacist decides.
 
-## System Architecture
+**3. The refill offer.** Before a medicine runs out, the patient is offered a refill and can confirm, postpone, pause or decline.
+*Behind the scenes:* a background worker finds the medicines that are due and creates the offer.
 
-```mermaid
-flowchart TB
-    UI["React frontend"] -->|"Same-origin HTTP"| API["FastAPI"]
-    API --> Access["Session authentication<br/>and authorisation"]
-    Access --> Domain["Prescriptions, refills, inventory,<br/>orders and dispatch"]
-    Domain -->|"Persists business changes and jobs"| DB[("PostgreSQL<br/>Records and workflow checkpoints<br/>Private document bytes and transactional outbox")]
-    DB <-->|"Claims jobs, schedules refills<br/>and records outcomes"| Worker["Background worker"]
-    Worker --> Local["Local SMS and<br/>WhatsApp simulators"]
-    Worker -.-> Archive["Supabase private archive<br/>Hosted validation pending"]
-    Worker -.-> Providers["Live messaging providers<br/>Integration planned"]
-```
+**4. The order.** Once the patient confirms, the order is placed according to the application's rules. Pharmacy staff then check the batch and expiry date and pack the medicine.
+*Behind the scenes:* the server rechecks the offer, then creates the order and reserves stock together. If either fails, neither is saved.
 
-The local stack runs the API, worker and database in Docker Compose. PostgreSQL is the authoritative document store. The optional Supabase archive adapter copies documents asynchronously. The dashed paths indicate integrations outside the default stack. See the [architecture map](MedLoop-Test/docs/architecture-overview.md) and [delivery design](MedLoop-Test/DELIVERY.md).
+**5. The delivery.** The delivery team records whether the parcel reached the patient. A failed attempt can be retried.
+*Behind the scenes:* each handover or problem is stored in the order's history.
 
-## Application Workflow
+**6. The next cycle.** The next refill date moves forward only for medicine the patient received, and the loop starts again. 🔁
+*Behind the scenes:* each medicine has its own run-out date.
+
+> *In the local version, the patient is simulated and messages are not actually sent.*
+
+## 🩺 What it is
+
+**MedLoop is a web application for prescription fulfilment and recurring refill coordination.** It follows a patient's medicine from the clinic's prescription, through the pharmacy's checks and packing, to the delivery result, and then works out when the next refill is due.
+
+It gives each team its part of one shared record:
+
+- **Clinic:** records consent, submits prescriptions and answers pharmacy questions.
+- **Pharmacy:** verifies the prescription, checks stock, batch and expiry, and packs the order.
+- **Dispatch:** records the handover, delays, failed attempts and final outcome.
+- **Managers and platform administrators:** manage staff, partners and organisations.
+
+What makes it different:
+
+- **Every medicine has its own schedule**, because packs run out on different days.
+- **Only medicine actually received counts** towards the next refill date.
+- **Each order traces back** to an approved prescription, a refill cycle and a stock batch.
+
+Patients do not need to install an app. MedLoop coordinates refills; it does not diagnose, prescribe or check whether a medicine has been taken.
+
+## ❤️ Why I built it
+
+**It began with my grandfather.**
+
+He has diabetes, and he depends on his tablets. He can get them only from the hospital pharmacy, which is around **50 km away**. Every time he needs more, or he runs out of tablets, he has to make that journey.
+
+Watching this, I kept asking myself: *why should someone who is unwell have to travel so far for medicine the hospital already knows he needs?*
+
+I built MedLoop to change that. The idea is simple: **the medicine should find its way to the patient, before it runs out.**
+
+My grandfather is not the only one. Many older people cannot travel far, and some have no one to go for them. **No one should have to miss their medicine because of distance.** MedLoop is meant especially for them: to bring their regular tablets closer, so they can stay on their treatment without depending on a long journey.
+
+I hope it can help both sides:
+
+- **For patients:** fewer long, tiring journeys and less worry about running out.
+- **For hospitals:** a clearer view of who needs a refill, what to prepare and whether it arrived.
+
+## 🔄 How it works
 
 ```mermaid
 flowchart TD
-    Submit["Clinic submits prescription"] --> Review{"Pharmacy review"}
-    Review -->|"Clarification needed"| Submit
-    Review -->|"Rejected"| Closed["Return to clinic for follow-up"]
-    Review -->|"Approved"| Offer["Schedule a refill offer"]
-    Offer -->|"Confirmed"| Reserve{"Stock and batch available?"}
-    Offer -->|"Deferred"| Later["Revisit on the reminder date"]
-    Later --> Offer
-    Reserve -->|"No"| Recheck["Refresh offer or request assistance"]
-    Recheck --> Offer
-    Reserve -->|"Yes"| Reserved["Reserve inventory and create order"]
-    Reserved -->|"Cancelled or expired before packing"| Release["Release reserved stock"]
-    Reserved -->|"Batch and expiry verified"| Pack["Pack order"]
-    Pack --> Dispatch["Dispatch"]
-    Dispatch --> Track["Record courier checkpoints"]
-    Track --> Outcome{"Delivery outcome"}
-    Outcome -->|"Failed"| Retry["Arrange retry"]
-    Retry --> Track
-    Outcome -->|"Partial or cancelled"| Hold["Hold for pharmacy reconciliation"]
-    Outcome -->|"Delivered"| Next["Update depletion and schedule next refill"]
-    Next --> Offer
+    A["1. Clinic uploads prescription"] --> B["2. Pharmacist checks it"]
+    B --> C["3. Patient confirms refill"]
+    C --> D["4. Pharmacy reserves and packs"]
+    D --> E["5. Dispatch delivers"]
+    E --> F{"Received?"}
+    F -->|"Yes"| G["Update next refill date"]
+    F -->|"No"| H["Keep date and retry"]
+    H --> E
+    G -->|"Next cycle"| C
 ```
 
-A completed handover advances the delivered item's refill schedule. Delivery exceptions retain an explicit state and next action.
+In the local version, a simulator plays the patient.
 
-## Database Design
+### The one important rule
 
-The diagram shows selected foreign keys from the [base schema](MedLoop-Test/schema.sql) and [migrations](MedLoop-Test/migrations). Prescription lines reference a specific document revision through `(patient, version)`. Orders are unique per `(item, cycle)`. A lot reservation links an order to a tenant, SKU and batch.
+Start from the **later** of the old run-out date and the delivery date, then add the days received.
 
-```mermaid
-erDiagram
-    PATIENTS ||--o{ DOCUMENTS : has
-    DOCUMENTS o|--o{ ITEMS : defines
-    ITEMS o|--o{ ORDERS : generates
-    ORDERS ||--o| LOT_RESERVATIONS : reserves
-    STOCK ||--o{ STOCK_LOTS : tracks
-    STOCK_LOTS ||--o{ LOT_RESERVATIONS : supplies
-    ORDERS ||--o{ PARCELS : fulfils
-    PARCELS ||--o{ PARCEL_EVENTS : records
-    PARCEL_EVENTS o|--o{ OUTBOX : queues
-    PATIENTS o|--o{ OUTBOX : receives
-```
+| Example: run-out date 16 July, 10-day pack | New run-out date |
+|---|---|
+| Arrives early, on 14 July | **26 July** |
+| Arrives late, on 18 July | **28 July** |
+| Never arrives | **16 July** (unchanged) |
 
-## Engineering Decisions
+Other medicines keep their own dates. For a partial delivery, only the packs received count, and the pharmacy reviews the rest. The app estimates supply and cannot tell whether the medicine was taken.
 
-| Decision | Implementation |
-| --- | --- |
-| Modular monolith | A single FastAPI application separates accounts, governance, inventory and delivery into modules. The worker runs as a separate process against the same database. |
-| Transactional consistency | Order confirmation commits stock, the batch reservation, the order, its stock movement and any eligible notice in one transaction. |
-| Concurrency control | Row locks protect patient, order and batch changes. Conditional stock updates check quantity and quoted price. Worker scans use `FOR UPDATE SKIP LOCKED` to avoid claiming rows already being processed. |
-| Idempotency | Repeated confirmations for the same item and cycle return the existing order. Unique keys deduplicate order cycles, parcel events and their channel jobs. |
-| Transactional outbox | Eligible notices are queued with the business change. Workers process committed rows and recheck notification permission before submission. |
-| Tenant isolation | Session roles, tenant-scoped queries and active assignments govern record access. Delivery actions also check the assigned pharmacy and dispatch desk. |
-| Job recovery | Notification workers use durable states, bounded retries and local inbox reconciliation. Ambiguous parcel submissions stay pending review when their outcome cannot be verified. |
+## 🛠️ How I built it
 
-## Getting Started
+| Part | Tool | Job |
+|---|---|---|
+| Screens | React, TypeScript | What clinic, pharmacy and dispatch staff use |
+| Server | Python, FastAPI | Checks who you are and whether the action is allowed |
+| Database | PostgreSQL, psycopg | Stores prescriptions, stock, orders and deliveries |
+| Background worker | Python | Handles reminders and waiting jobs |
+| Text reading | Tesseract | Reads text from the prescription image |
+| Review flow | LangGraph | Pauses for the pharmacist's decision, then continues |
 
-Install Python 3.12 and Docker with Compose v2. On Windows, run Docker Desktop in Linux container mode. Use synthetic records and sample documents for all local evaluation.
+### Problems I designed for
 
-```shell
+- **Two people want the last pack:** the stock record is locked briefly, so it cannot be promised twice.
+- **Confirm is pressed twice:** only one order is created for each medicine's refill cycle.
+- **A prescription is replaced:** an outdated copy cannot create a new order.
+- **The worker stops:** pending notifications are saved and picked up later.
+- **Someone opens another clinic's case:** access is checked against organisation and assignment.
+
+## ✅ Outcome
+
+- The complete refill process runs locally, across separate staff roles.
+- A recorded handover changes only the delivered medicine's date.
+- The RC5 records show **140 backend tests** and **5 frontend tests** passing.
+
+I have not measured any effect on missed refills or delivery times in a real clinic.
+
+## 💰 Subscription plans: money and time
+
+> *A proposed business model with assumed figures, not measured results. Subscriptions, payments and the extra support features are not yet available.*
+
+**Example:** a patient with diabetes lives 50 km from the hospital pharmacy and needs ₹500 of tablets each month. Both plans include the tablets.
+
+| Plan (per month) | What the patient gets |
+|---|---|
+| **Basic, ₹600** | Refill reminders and delivery by someone already travelling to the town |
+| **Care, ₹1,000** | Basic, plus reminder phone calls and priority delivery, for older people who need more help |
+
+### Where each monthly payment goes
+
+| Share | Basic | Care |
+|---|---:|---:|
+| Tablet supplier | ₹400 | ₹400 |
+| Delivery person | ₹25 | ₹60 |
+| Packing | ₹5 | ₹10 |
+| Payment processing | ₹12 | ₹20 |
+| MedLoop platform | ₹30 | ₹80 |
+| Pharmacy staff and overheads | ₹50 | ₹180 |
+| Reserve for retries and refunds | ₹10 | ₹50 |
+| Pharmacy surplus | ₹68 | ₹200 |
+| **Total** | **₹600** | **₹1,000** |
+
+### Patient (per year)
+
+| | Traditional | Basic | Care |
+|---|---:|---:|---:|
+| Tablets and subscription | ₹6,000 | ₹7,200 | ₹12,000 |
+| Travel, food and lost wages | ₹9,000 | ₹0 | ₹0 |
+| **Total** | **₹15,000** | **₹7,200** | **₹12,000** |
+| **Saving** | | **₹7,800** | **₹3,000** |
+| Time spent | 60 hours | 2 hours | 2 hours |
+
+A patient who spends less than ₹750 per visit saves less, and may pay more than before. The benefit is then convenience and not having to depend on others.
+
+### Profit for the hospital pharmacy: a full year with 100 patients
+
+This table is from the **hospital pharmacy's side**: it shows the money patients pay, where it goes and what the pharmacy keeps. Each plan is shown as if all patients chose it. Refills completed rise from 1,000 to an assumed 1,150 out of 1,200 due.
+
+| | Traditional | Basic | Care |
+|---|---:|---:|---:|
+| Refills completed | 1,000 | 1,150 | 1,150 |
+| Patients pay the pharmacy | ₹5,00,000 | ₹6,90,000 | ₹11,50,000 |
+| Tablet supplier | ₹4,00,000 | ₹4,60,000 | ₹4,60,000 |
+| Delivery person | ₹0 | ₹28,750 | ₹69,000 |
+| Packing | ₹0 | ₹5,750 | ₹11,500 |
+| Payment processing | ₹0 | ₹13,800 | ₹23,000 |
+| MedLoop platform | ₹0 | ₹34,500 | ₹92,000 |
+| Pharmacy staff and overheads | ₹50,000 | ₹57,500 | ₹2,07,000 |
+| Reserve | ₹0 | ₹11,500 | ₹57,500 |
+| **Pharmacy surplus** | **₹50,000** | **₹78,200** | **₹2,30,000** |
+
+Compared with the traditional way, the pharmacy keeps **₹28,200 more** on Basic and **₹1,80,000 more** on Care. Traditional staff and overheads are assumed to be ₹50 a refill. The Care figure depends on patients being able and willing to pay ₹1,000.
+
+### Time saved for staff (per year)
+
+- **Pharmacist:** 96 hours 40 minutes, at 8 minutes a refill instead of 15. Care plan phone calls would reduce this saving.
+- **Doctor:** 30 hours 50 minutes, at 1 minute of refill queries instead of 3.
+
+**Before real use:** tablets must not be sold above the legal maximum price, fees must be shown separately, and delivery must meet pharmacy rules on authorisation, sealed packaging and safe handling.
+
+### The same patient when things do not go to plan
+
+The current supply runs out on **16 July**.
+
+| Situation | What MedLoop does | Why it helps with cost |
+|---|---|---|
+| Pack arrives 14 July | New run-out date is 15 August | Leftover medicine is still counted |
+| Pack arrives 18 July | New run-out date is 17 August | The date reflects the real supply |
+| Delivery fails | Date stays 16 July and a retry can be arranged | The shortage is visible early |
+| Only 15 days' supply arrives on 14 July | New date is 31 July and the rest is reviewed | The missing medicine is not forgotten |
+| Patient postpones the 11 July reminder by 7 days | Warns of a 2-day gap | Helps avoid an urgent trip |
+| Confirm is pressed twice | One order only | No duplicate packing or delivery |
+| Two people want the last pack | It cannot be reserved twice | No promise the pharmacy cannot keep |
+| Prescription is replaced | The old version cannot create a new order | Fewer wrong parcels |
+| Reservation expires before packing | Stock is returned | Medicine is not held idle |
+| Notification worker stops | Pending jobs are saved for later | Reminders are not simply lost |
+
+**In short:** MedLoop is designed to benefit both sides: patients save money and time, while the pharmacy can build trust and serve more refills. A real trial is needed to confirm this.
+
+## 🚀 Run it locally
+
+You need Git, Python 3.12 and Docker with Compose.
+
+```bash
 git clone https://github.com/SathvikHegade/MedLoop.git
 cd MedLoop/MedLoop-Test
 python setup_local.py start
 ```
 
-The launcher creates a private `.env`, selects a loopback port and builds and starts PostgreSQL, the seed job, the API and the worker. Open the address it prints. The seeded staff roles use `clinic`, `pharmacy` and `ops`. Use the launcher's local credential instructions and keep `.env` private. Run `python setup_local.py logs` for console diagnostics and `python setup_local.py stop` to stop the stack while retaining its database volume. See the [local walkthrough](MedLoop-Test/README.md).
+Open the address the launcher prints and follow its sign-in instructions. Use sample records only.
 
-For frontend development with Node.js 24, run the following from `MedLoop-Test`. Rebuild the Compose stack with the launcher to serve training assets with the connected API.
+## 🚧 What still needs work
 
-```shell
-npm ci
-npm run lint
-npm run test:web
-npm run build:training
-```
+- [ ] Deploy to Render with a managed Supabase database
+- [ ] Connect real messaging, courier and payment services (currently simulated)
+- [ ] Resolve security findings and complete deployment checks
 
-`npm run build` builds the non-training frontend. Native backend development also needs PostgreSQL, Tesseract with English language data, and the Python packages from `requirements-test.lock`. The [operator guide](MedLoop-Test/OPERATIONS.md) covers native setup. The [.env.example](MedLoop-Test/.env.example) documents managed environment settings separately from the generated local configuration.
+---
 
-## Testing and Quality
-
-The RC5 verification recorded **140 backend tests and five frontend tests passing**, with a successful production asset build. A later isolated startup check verified the migration entry point, API and worker startup, health responses and five staff roles. Browser acceptance evidence covers core role workflows. See the [verification history](MedLoop-Test/STATUS.md) and [acceptance scenarios](MedLoop-Test/acceptance/results.json).
-
-## Development Status
-
-MedLoop is under active development. Core operational workflows are implemented. Production hardening, external service integrations and deployment validation remain in progress. MedLoop is not approved for production healthcare operations. Use only synthetic data when evaluating it. Release gates and deployment details are recorded in the [release operations guide](MedLoop-Test/docs/release-operations.md).
-
-## Roadmap
-
-| Area | Next milestone |
-| --- | --- |
-| Security and hosting | Clear release security gates and validate a managed deployment. |
-| Supabase | Verify hosted migrations, restricted database roles and private document archival end to end. |
-| WhatsApp and SMS | Validate live delivery, consent and provider callbacks alongside the existing simulators. |
-| Transactional email | Validate the SMTP transport and recovery flows with a managed mail service. |
-| Courier services | Validate live carrier events and delivery exception reconciliation. |
-| Observability | Extend existing health, heartbeat and queue indicators with managed monitoring and alerting. |
+Built by **T S Sathvik Hegade**
