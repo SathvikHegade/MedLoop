@@ -29,7 +29,10 @@ jobs:
           node-version: "24"
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr postgresql-client-16
       - run: npm ci && npm run lint && npm run test:web && npm run build && node tools/bundle_check.mjs
-      - run: pip install --only-binary=:all: -r requirements-test.lock && python -m playwright install --with-deps chromium
+      - name: Install Python test dependencies and Chromium
+        run: |
+          pip install --only-binary=:all: -r requirements-test.lock
+          python -m playwright install --with-deps chromium
       - run: ruff check . && python tools/check_acceptance.py && python tools/drill.py
       - name: Test against fresh CI service
         run: |
@@ -85,7 +88,7 @@ jobs:
         run: |
           docker build --pull --build-arg UI_BUILD=build -t medloop:ci-release .
           test "$(docker image inspect --format '{{.Config.User}}' medloop:ci-release)" = medloop
-          docker run --rm --entrypoint python medloop:ci-release -m pip check
+          docker run --rm --entrypoint python medloop:ci-release -B -c 'import app, service'
           MEDLOOP_MODE=staging docker compose --env-file deployment.example -f compose.secure.yaml config -q
           docker save medloop:ci-release -o "$RUNNER_TEMP/release.tar"
           docker run --rm -v "$RUNNER_TEMP:/scan" aquasec/trivy:0.77.0 image --input /scan/release.tar --format cyclonedx --output /scan/medloop.cdx.json
