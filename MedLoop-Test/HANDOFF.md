@@ -1,4 +1,18 @@
-# MedLoop RC4 Handoff
+# MedLoop RC5 Handoff
+
+Updated 26 December 2026. Git root is D:/MediCare. Application source is MedLoop-Test.
+
+Active milestone is M3 verification/M4 deployment preparation. Starting HEAD is 753f467, beyond the supplied 831dccc baseline. Existing Dockerfile changes now include stable package upgrade, pip 26.3.1 and removal of build-only tooling. Additional RC5 work includes `staging_db.py` in the image and migration 012.
+
+Render and Supabase MCP read-only discovery succeeded. Two Render workspaces are available and the intended workspace is awaiting the user's selection. Supabase has five existing unrelated projects and no medloop-staging project. No resources were changed. There is no Git remote.
+
+Current changes add a configurable PORT, bounded database pools, a private schema for database and LangGraph checkpoints, an asynchronous Supabase private archive through migration 012, a restart-safe cloud secret entry point and a root Render Blueprint. The exact candidate image is `sha256:c8aa4f5dd510480236a9a92f5f1d669c5bc935bdc54978c27196f9d93e619244`; final Trivy CRITICAL/HIGH scan is clean.
+
+The current stable advisories still list Pillow 13.0.0 and Trixie libxml2 as open. Preserve the user's decision to wait for a stable fix. Do not use testing packages or waive the gate. See acceptance/evidence/2026-12-26-security-review.md. Docker Desktop was started successfully and reports 29.7.2, enabling the pending exact-image build and scan.
+
+Next steps: resolve the host Tesseract prerequisite, run the full disposable-database suite with visible warnings, complete the headed fictional lifecycle on an isolated RC5 stack, finish private-schema grant validation, and review secrets/diffs. Then assemble the publication and provisioning approval request. No push, Render/Supabase resource creation or deployment is authorized.
+
+## Historical RC4 handoff
 
 Date: 25 December 2026 (late-day recovery checkpoint)
 Source: `D:\MediCare\MedLoop-Test` (git root `D:\MediCare`)

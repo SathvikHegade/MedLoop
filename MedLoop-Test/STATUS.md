@@ -1,4 +1,10 @@
-# MedLoop RC4 engineering, 25 December 2026
+# MedLoop RC5 engineering, 26 December 2026
+
+## RC5 active milestone
+
+Recovered HEAD 753f467 and existing RC5 work. Current migration history is through 012. The exact release candidate was built and scanned: `sha256:c8aa4f5dd510480236a9a92f5f1d669c5bc935bdc54978c27196f9d93e619244`; Trivy reports 0 CRITICAL and 0 HIGH for this runtime image. Python remains Pillow 13.0.0 / CVE-2026-137940, and Trixie libxml2 CVE-2026-6653 remains open. Production remains blocked.
+
+Verified in this pass: Dockerfile build, 5 frontend tests, production frontend build, Ruff, cfn-lint, Graphify refresh, 53 settings/RC5 tests plus 7 of 8 focused RC5 tests (the remaining Tesseract-dependent browser/seed test is blocked on the host tool), and headed public refill-demo QA at 390px. The existing 8003 stack returned 403/503 for connected database operations, so it was not used as a successful lifecycle result. M1 is complete except upstream dependency fixes; M2 private archive preparation is present; M3, M4 and M5 remain pending external approval and complete suite prerequisites.
 
 ## Takeover verification checkpoint, late 25 December
 
