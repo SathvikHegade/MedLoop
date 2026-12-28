@@ -12,7 +12,11 @@ Focused verification: four checks passed in 22.38 seconds for notification owner
 
 Current runtime fixtures: disposable PostgreSQL container medloop-completion-db on loopback 64603, isolated CI stack medloop-completion-ci-1228 on loopback 64604. Its private settings and screenshots are outside the repository in the OS temporary directory. The original installation and volumes were not reset. Never print settings or inbox contents.
 
-Next implementation step: inspect only the existing notification adapters and complete missing independent provider preparation. Use approved access later, keep live sends off. Continue any remaining UI-backed functionality, then one integration check at the final milestone. Keep local commits focused. Public hosting remains blocked by image findings and occupied Supabase free slots; no resource changes or repeated scans are needed now.
+Local implementation checkpoint: 1bd50fa. Provider preparation now adds a saved organisation-owned Twilio account/service/template profile, owner-only browser settings, optimistic revision checks and a loader for the existing adapter. Migration 022 stores configuration; it never stores auth tokens or sends messages. Live contact routing, provider callbacks and live delivery remain disabled pending approved access and a separate activation milestone. Account email transport already has the managed SMTP adapter.
+
+The focused communication configuration check passed in 7.53 seconds, and the frontend compiles.
+
+Next implementation step: add explicit initial opening inventory for a newly configured medicine, retaining the existing legacy opening-lot reconciliation. Continue only genuinely missing product functionality; do not repeat completed audits or walkthroughs. Use approved access later, keep live sends off. Continue any remaining UI-backed functionality, then one integration check at the final milestone. Keep local commits focused. Public hosting remains blocked by image findings and occupied Supabase free slots; no resource changes or repeated scans are needed now.
 
 The older sections below are historical and may describe work now completed.
 

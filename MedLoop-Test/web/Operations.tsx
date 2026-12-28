@@ -1,3 +1,4 @@
+import { Communications } from "./Communications";
 import {
   OrganisationProfile,
   PatientAssignments,
@@ -847,6 +848,8 @@ const teamViews = {
   "Patient assignments": "Assign authorised staff to patient records.",
   "Access requests": "Verify applicants before sending invitations.",
   "Partner pharmacies": "Connect an approved pharmacy to a delivery team.",
+  "Communication settings":
+    "Prepare approved provider templates and view account email configuration.",
   Exceptions: "Review affected orders and notification issues.",
 };
 
@@ -959,7 +962,9 @@ export function Operations({
             </dl>
           )}
           {data &&
-            (view === "Financial reports" ? (
+            (view === "Communication settings" ? (
+              <Communications api={api} />
+            ) : view === "Financial reports" ? (
               <FinancialReports api={api} />
             ) : view === "Organisation profile" ? (
               <OrganisationProfile api={api} />

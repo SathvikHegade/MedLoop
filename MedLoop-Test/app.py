@@ -19,6 +19,7 @@ import finance
 import governance
 import inventory
 import onboarding
+import notification_settings
 import organisation_admin
 import parcels
 import partnerships
@@ -128,6 +129,7 @@ app.include_router(inventory.routes(user))
 app.include_router(catalogue.routes(user))
 app.include_router(finance.routes(user))
 app.include_router(organisation_admin.routes(user))
+app.include_router(notification_settings.routes(user))
 app.include_router(partnerships.routes(user))
 
 

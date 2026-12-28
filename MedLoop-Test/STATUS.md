@@ -1,3 +1,7 @@
+## Communication configuration implemented
+
+Organisation owners can now save SMS/WhatsApp template mappings by event and language in their browser. The account/service IDs and mappings persist in PostgreSQL through migration 022 with ownership checks and revision conflicts. This prepares the existing Twilio contract. External sending remains disabled and authentication secrets stay in private operator configuration. The main connected-application milestone is committed locally as 1bd50fa.
+
 ## Active implementation, 28 December 2026
 
 The latest owner instruction prioritises missing application features and focused checks. Dynamic organisation, pharmacy, virtual finance and connected-delivery workflows are implemented. Latest additions include notification read/unread filtering, approval notices, pharmacy totals and immutable delivery acceptance through migration 021. Four related checks and TypeScript compilation passed. The broad run was stopped on instruction. Existing completed checks remain baseline evidence; do not repeatedly rerun them. No source was pushed and no public service was deployed. See HANDOFF.md for the next implementation step.

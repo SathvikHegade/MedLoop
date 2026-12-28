@@ -173,7 +173,7 @@ def test_dynamic_catalogue_and_versioned_price(empty_install, monkeypatch):
     assert history.is_success
     assert history.json()[0]["delta"] == 5
     assert pharmacist.get("/api/control/inventory/UNKNOWN/history").status_code == 404
-    from inventory import stock_alert, expiry_alerts
+    from inventory import expiry_alerts, stock_alert
 
     with connect() as c:
         c.execute("update stock_lots set expiry=current_date where sku='MED-A42'")
@@ -620,3 +620,75 @@ def test_expired_owner_link_can_be_reissued_without_disclosing_account(empty_ins
         "/api/registration/resend", json=dict(login="missing-owner", secret=PASSWORD)
     )
     assert denied.status_code == 202 and "token" not in denied.json()
+
+
+def test_organisation_communication_templates_are_persistent_and_scoped(empty_install, monkeypatch):
+    visitor, inbox = empty_install
+    from notification_settings import prepared_adapter
+    from provider_http import ProviderTransport
+
+    def no_sending(*args, **kwargs):
+        raise AssertionError("Configuration must not send external messages")
+
+    monkeypatch.setattr(ProviderTransport, "request", no_sending)
+    operator = TestClient(app, base_url="https://testserver", headers={"x-medloop": "1"})
+    assert operator.post(
+        "/api/login", json=dict(login="operator", secret=PASSWORD, factor=visitor.bootstrap_factor)
+    ).is_success
+
+    def owner(name, email, login):
+        body = {**registration(), "name": name, "contact": email, "login": login}
+        assert visitor.post("/api/registration", json=body).status_code == 202
+        mail = json.loads(next((inbox / digest(email)).glob("*.json")).read_text())
+        result = visitor.post(
+            "/api/registration/verify",
+            json=dict(token=mail["link"].split("/")[-1], secret=PASSWORD),
+        )
+        assert result.is_success
+        for state, revision in (("review", 1), ("approved", 2)):
+            assert operator.post(
+                "/api/control/decision",
+                json=dict(name=name, state=state, revision=revision, verified=True),
+            ).is_success
+        client = TestClient(app, base_url="https://testserver", headers={"x-medloop": "1"})
+        assert client.post(
+            "/api/login", json=dict(login=login, secret=PASSWORD, factor=result.json()["codes"][0])
+        ).is_success
+        return client
+
+    clinic = owner("Template Clinic", "template-one@example.test", "template-one")
+    other = owner("Another Clinic", "template-two@example.test", "template-two")
+    route = "/api/organisation/communications"
+    assert visitor.get(route).status_code == 401
+    assert clinic.get(route).json()["revision"] == 0
+    config = dict(
+        account_sid="AC" + "0" * 32,
+        messaging_service="MG" + "0" * 32,
+        revision=0,
+        templates=[
+            dict(
+                channel="whatsapp",
+                language="English",
+                event="confirmed",
+                content_sid="HX" + "0" * 32,
+            )
+        ],
+    )
+    assert clinic.post(route, json=config).is_success
+    saved = clinic.get(route).json()
+    assert saved["revision"] == 1 and saved["templates"] == config["templates"]
+    assert saved["external_delivery"] == "disabled"
+    assert other.get(route + "?tenant=Template%20Clinic").json()["revision"] == 0
+    assert clinic.post(route, json=config).status_code == 409
+    assert clinic.post(route, json={**config, "tenant": "Another Clinic"}).status_code == 422
+    assert (
+        clinic.post(
+            route, json={**config, "revision": 1, "templates": config["templates"] * 2}
+        ).status_code
+        == 422
+    )
+    with connect() as c:
+        adapter = prepared_adapter(c, "Template Clinic")
+        assert adapter.templates[("whatsapp", "English", "confirmed")] == "HX" + "0" * 32
+    assert clinic.post(route, json={**config, "revision": 1, "templates": []}).is_success
+    assert clinic.get(route).json()["templates"] == []
