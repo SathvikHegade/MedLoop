@@ -1,3 +1,7 @@
+## Completion assignment Phase A
+
+Explicit proxy trust, client/account login throttling and HTTP validation feedback are implemented. Settings/proxy tests passed 48 checks. Account-access tests passed 13 checks in disposable PostgreSQL. The active brief now requires persistent virtual accounting, with live payment integration outside scope. Next milestone is empty-database organisation onboarding and dynamic catalogue setup.
+
 ## Public product work ? 28 December 2026
 
 Integrated reviewed follow-up 08d6bc3 on release/public-readiness with the existing QR changes preserved. Implemented patient worker savepoints, filtered failure metadata and expired opening-lot handling. The combined-branch run finished with 161 passes and one QR regression assertion failure. The QR test omitted the return reason now required by the reviewed parcel flow; its input was corrected and all 19 delivery tests passed on a fresh database. The two new worker and expired-stock regressions passed separately. Four diagnostic tests, five frontend tests, frontend lint, Ruff and the production build passed. The application is still under development for public release. Live payments, authentication hardening, administrative workflows and deployed release verification remain outstanding.

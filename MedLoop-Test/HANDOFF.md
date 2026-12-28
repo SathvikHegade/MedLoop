@@ -1,5 +1,23 @@
 # MedLoop publication handoff
 
+## Active completion assignment
+
+The current brief is the owner's attachment at C:/Users/sathv/.codex/attachments/3df6e3bc-ea9a-4a6e-8164-0eff9d894f8f/Pasted text.txt, read in full on 28 December 2026. It supersedes live Razorpay plans. Complete the persistent application with virtual money only, dynamic empty-database onboarding, organisation administration, catalogue, delivery, notifications and accounting. Commercial launch and public deployment are outside scope pending explicit approval.
+
+Branch release/public-readiness contains the reviewed 08d6bc3 baseline and local integration checkpoint 37c4021. Architecture remains FastAPI, PostgreSQL, React/Vite, a durable worker and transactional outbox. Migration 013 is preserved. Existing seed-based tests remain regression evidence, not the required final empty-database acceptance.
+
+Phase A now adds explicit TRUSTED_PROXY_IPS validation, Uvicorn trusted-address configuration, client/account login throttles with successful-attempt reset, and specific HTTP validation feedback. Verified 48 settings/proxy tests and 13 account-access tests against disposable PostgreSQL. Existing worker-isolation and expired-opening regressions passed in the prior turn.
+
+Next milestones in order:
+1. Finish dynamic organisation onboarding without legal-document uploads, private administrator activation and staff management.
+2. Add configurable medicine catalogue and prices, inventory history and safe assignment management.
+3. Replace success-only QR rehearsal with persistent wallets, balanced transfers, configurable fees, settlement, refunds and receipts.
+4. Connect in-app notifications, dashboards and reports to stored events and finance.
+5. Run the required 27-step empty-database acceptance, existing CI browser scripts, recovery and security checks, then prepare the zero-cost deployment configuration and final report.
+
+External messaging credentials can block live transport verification only. No provider account is required for internal accounting. Real money and real outbound sending remain disabled. The deployment and regulatory gates remain in effect.
+
+
 ## Public product work started on 28 December 2026
 
 The current objective is a publicly releasable product. The local release/public-readiness branch integrates reviewed commit 08d6bc3 and preserves the QR payment work. The original QR work is also retained in a Git stash. The remote review was read in full. Its advice to stop at an internship demonstration is superseded by the owner's public-product objective.

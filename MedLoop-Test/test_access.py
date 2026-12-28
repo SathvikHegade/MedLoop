@@ -420,3 +420,13 @@ def test_a01_upgrade_preserves_staff():
             assert (
                 c.execute("select verified_email from staff").fetchone()["verified_email"] is None
             )
+
+
+def test_login_throttles_client_account_pair_without_global_lockout():
+    first, other = web(), web()
+    payload = dict(login="clinic", secret="invalid-password")
+    for _ in range(12):
+        assert first.post("/api/login", json=payload).status_code == 401
+    assert first.post("/api/login", json=payload).status_code == 429
+    assert other.post("/api/login", json=dict(login="clinic", secret=secret)).is_success
+    assert first.post("/api/login", json=dict(login="pharmacy", secret=secret)).is_success

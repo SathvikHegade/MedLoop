@@ -2,6 +2,7 @@
 
 import os
 import re
+from ipaddress import ip_network
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -23,8 +24,21 @@ def _bounded_days(name, default):
         raise RuntimeError("Invalid " + name + " setting")
 
 
+def trusted_proxies():
+    configured = os.getenv("TRUSTED_PROXY_IPS", "").strip()
+    for address in configured.split(",") if configured else ():
+        try:
+            ip_network(address.strip(), strict=False)
+        except ValueError:
+            raise RuntimeError(
+                "TRUSTED_PROXY_IPS requires explicit IP addresses or networks"
+            ) from None
+    return configured
+
+
 def validate():
     environment = mode()
+    trusted_proxies()
     if environment not in ("training", "test", "staging", "production"):
         raise RuntimeError("Set MEDLOOP_MODE explicitly")
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", os.getenv("DATABASE_SCHEMA", "public")):

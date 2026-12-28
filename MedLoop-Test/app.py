@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
@@ -84,7 +85,7 @@ async def headers(req: Request, next):
     return res
 
 
-@app.exception_handler(422)
+@app.exception_handler(RequestValidationError)
 async def invalid(req, exc):
     return JSONResponse({"detail": "Check the required values"}, 422)
 
@@ -120,12 +121,22 @@ class Login(BaseModel):
 
 @app.post("/api/login")
 def login(body: Login, request: Request, response: Response):
+    bucket = "login:" + digest(request.client.host + "|" + body.login)
     with connect() as c:
         hits = c.execute(
             """insert into attempts values(%s,now(),1) on conflict(ip) do update set hits=case when attempts.since<now()-interval '15 minutes' then 1 else attempts.hits+1 end,since=case when attempts.since<now()-interval '15 minutes' then now() else attempts.since end returning hits""",
             (request.client.host,),
         ).fetchone()["hits"]
     check(hits <= 40, "Try again later", 429)
+    with connect() as c:
+        failures = c.execute(
+            """insert into attempts values(%s,now(),1) on conflict(ip) do update
+            set hits=case when attempts.since<now()-interval '15 minutes' then 1 else attempts.hits+1 end,
+            since=case when attempts.since<now()-interval '15 minutes' then now() else attempts.since end
+            returning hits""",
+            (bucket,),
+        ).fetchone()["hits"]
+    check(failures <= 12, "Try again later", 429)
     with connect() as c:
         if body.login:
             s = c.execute("select * from staff where login=%s for update", (body.login,)).fetchone()
@@ -165,6 +176,7 @@ def login(body: Login, request: Request, response: Response):
                     "update patients set invitation_until=null,access_hash=%s where id=%s",
                     (digest(secrets.token_urlsafe(36)), patient),
                 )
+        c.execute("delete from attempts where ip=%s", (bucket,))
         token = secrets.token_urlsafe(36)
         c.execute(
             "insert into sessions values(%s,%s,%s,now()+interval '8 hours')",
