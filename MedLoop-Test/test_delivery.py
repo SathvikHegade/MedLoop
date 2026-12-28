@@ -131,6 +131,59 @@ def messages(ref):
     )
 
 
+def test_training_qr_partial_and_settlement(case):
+    _, order, ref = packed(case, enabled=(), packs=2)
+    ops, pharmacy = [signed(case.tenant + role) for role in ("ops", "pharmacy")]
+    payer = signed()
+    path = "/api/delivery-payment/order/" + ref
+    assert ops.post(path, json={"packs": 1}).status_code == 409
+    assert cmd(ops, ref, "dispatch").is_success
+    assert pharmacy.post(path, json={"packs": 1}).status_code == 403
+    original = ops.post(path, json={"packs": 2}).json()
+    assert original["amount_paise"] == 24000
+    quote = ops.post(path, json={"packs": 1}).json()
+    assert quote["amount_paise"] == 12000
+    assert ops.post(path, json={"packs": 1}).json() == quote
+    checkout = "/api/delivery-payment/checkout/"
+    assert payer.post(checkout + original["token"], json={}).status_code == 409
+    assert cmd(ops, ref, "partial", reason="returned").status_code == 409
+    preview = payer.get(checkout + quote["token"]).json()
+    assert preview == dict(packs=1, amount_paise=12000, state="pending")
+    for _ in range(2):
+        assert payer.post(checkout + quote["token"], json={}).json()["state"] == "paid"
+    assert cmd(ops, ref, "deliver").status_code == 409
+    assert cmd(ops, ref, "partial", reason="returned").is_success
+    assert rows("select collected from receipts where order_id=%s", order) == [{"collected": 120}]
+    assert payer.get(checkout + quote["token"]).json()["state"] == "applied"
+    settlement = "/api/delivery-payment/settlements"
+    assert ops.get(settlement).status_code == 403
+    assert pharmacy.get(settlement).json()[0]["amount_paise"] == 12000
+    payout = settlement + "/" + str(order)
+    assert pharmacy.post(payout, json=dict(courier_paise=12001, platform_paise=0)).status_code == 422
+    for _ in range(2):
+        assert pharmacy.post(payout, json=dict(courier_paise=1500, platform_paise=500)).is_success
+    assert pharmacy.post(payout, json=dict(courier_paise=0, platform_paise=0)).status_code == 409
+    saved = pharmacy.get(settlement).json()[0]
+    assert saved["amount_paise"] - saved["courier_paise"] - saved["platform_paise"] == 10000
+
+
+def test_training_qr_refund_and_retry(case):
+    _, order, ref = packed(case, enabled=())
+    ops = signed(case.tenant + "ops")
+    payer = signed()
+    assert cmd(ops, ref, "dispatch").is_success
+    path = "/api/delivery-payment/order/" + ref
+    token = ops.post(path, json={"packs": 1}).json()["token"]
+    checkout = "/api/delivery-payment/checkout/" + token
+    assert payer.post(checkout, json={}).json()["state"] == "paid"
+    assert cmd(ops, ref, "fail", reason="unavailable").is_success
+    assert payer.get(checkout).json()["state"] == "refunded"
+    assert payer.post(checkout, json={}).status_code == 409
+    assert not rows("select 1 from receipts where order_id=%s", order)
+    assert cmd(ops, ref, "retry").is_success
+    assert ops.post(path, json={"packs": 1}).json()["token"] != token
+
+
 def states(ref):
     return {
         r["channel"]: r["state"]

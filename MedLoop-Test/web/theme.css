@@ -1550,6 +1550,15 @@ button.record:hover > span:first-child {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
+.delivery-payment {
+  margin-block: 12px;
+}
+.payment-qr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-block: 12px;
+}
 @media (min-width: 820px) and (max-width: 1120px) {
   .grid:has(.parcel) {
     grid-template-columns: repeat(2, minmax(0, 1fr));

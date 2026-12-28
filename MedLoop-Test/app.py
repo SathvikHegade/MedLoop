@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 import delivery_api
 import delivery_contacts
+import delivery_payments
 import diagnostics
 import governance
 import inventory
@@ -106,6 +107,7 @@ def user(request: Request):
 
 
 app.include_router(delivery_api.routes(user))
+app.include_router(delivery_payments.routes(user))
 app.include_router(governance.routes(user))
 app.include_router(inventory.routes(user))
 

@@ -21,6 +21,36 @@ class SafeFormatter(logging.Formatter):
             rid = getattr(record, "request_id", None)
             if type(rid) is str and re.fullmatch("[0-9a-f]{24}", rid):
                 data["id"] = rid
+            kind = getattr(record, "error_type", None)
+            source = getattr(record, "source", None)
+            line = getattr(record, "line", None)
+            if type(kind) is str and kind in (
+                "ValueError",
+                "TypeError",
+                "KeyError",
+                "RuntimeError",
+                "OSError",
+                "TimeoutError",
+                "ZeroDivisionError",
+                "AttributeError",
+            ):
+                data["error_type"] = kind
+            if (
+                source
+                in {
+                    "service.py",
+                    "inventory.py",
+                    "db.py",
+                    "channels.py",
+                    "notices.py",
+                    "parcels.py",
+                    "delivery_channels.py",
+                }
+                and type(line) is int
+                and 0 < line < 100000
+            ):
+                data["source"] = source
+                data["line"] = line
             for key, low, high in (("status", 100, 599), ("ms", 0, 86400000)):
                 value = getattr(record, key, None)
                 if type(value) is int and low <= value <= high:
@@ -35,6 +65,18 @@ class SafeFormatter(logging.Formatter):
 def report(event, **fields):
     level = logging.INFO if event in ("request", "started") else logging.ERROR
     logging.getLogger("medloop").log(level, event, extra=fields)
+
+
+def failure(event, error):
+    traceback = error.__traceback__
+    while traceback and traceback.tb_next:
+        traceback = traceback.tb_next
+    report(
+        event,
+        error_type=type(error).__name__,
+        source=Path(traceback.tb_frame.f_code.co_filename).name if traceback else "",
+        line=traceback.tb_lineno if traceback else 0,
+    )
 
 
 def file_handler(component):

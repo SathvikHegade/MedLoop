@@ -92,3 +92,14 @@ def test_rotation_and_retention(monkeypatch, tmp_path):
     }
     assert all(0 < f.stat().st_size <= diagnostics.LIMIT for f in target.parent.iterdir())
     assert json.loads(target.read_text())["event"] == "account_retry"
+
+
+def test_failure_metadata_does_not_expose_message(caplog):
+    with caplog.at_level(logging.ERROR, logger="medloop"):
+        try:
+            raise ValueError("confidential_marker")
+        except ValueError as error:
+            diagnostics.failure("worker_retry", error)
+    rendered = diagnostics.SafeFormatter().format(caplog.records[-1])
+    assert "confidential_marker" not in rendered
+    assert json.loads(rendered)["error_type"] == "ValueError"

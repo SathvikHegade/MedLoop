@@ -14,8 +14,9 @@ import notices
 import parcels
 from channels import drain
 from db import connect, digest
+from delivery_payments import collect
 from flows import chat, review, route
-from fulfilment import courier, payment
+from fulfilment import courier
 from private_docs import documents
 
 
@@ -51,7 +52,10 @@ def check(
 
 
 def event(c, p, who, action, evidence=None):
-    c.execute("insert into events(patient,actor,action,evidence) values(%s,%s,%s,%s)", (p, who, action, evidence))
+    c.execute(
+        "insert into events(patient,actor,action,evidence) values(%s,%s,%s,%s)",
+        (p, who, action, evidence),
+    )
 
 
 def notify(c, p, body):
@@ -467,7 +471,7 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
             (today, n, "Scheduled" if op == "deliver" else "On hold", o["item"]),
         )
         c.execute("update orders set delivered=%s where id=%s", (n, a.order))
-        payment.collect(c, o, n)
+        collect(c, o, n)
         movement(c, t, o, op, 0)
     c.execute(
         "update orders set status=%s,reason=%s,owner=%s,next_step=%s where id=%s",
@@ -539,64 +543,82 @@ def tick(gate=None):
             order by scanned_at nulls first,id limit 100 for update skip locked""").fetchall():
             p, v, t = r["id"], r["version"], r["tenant"]
             c.execute("update patients set scanned_at=clock_timestamp() where id=%s", (p,))
-            doc = c.execute(
-                "select expires,recalled from documents where patient=%s and version=%s", (p, v)
-            ).fetchone()
-            expired = doc["expires"] < today
-            if (
-                doc["expires"] <= today + timedelta(days=int(os.getenv("FOLLOW_UP_DAYS", "10")))
-                and not doc["recalled"]
-            ):
-                c.execute(
-                    "update documents set recalled=true where patient=%s and version=%s", (p, v)
-                )
-                notify(
-                    c,
-                    p,
-                    "ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕಿಸಿ"
-                    if r["language"] == "Kannada"
-                    else "Please contact your clinic for follow-up.",
-                )
-            for o in c.execute(
-                """select o.*,i.sku from orders o join items i on i.id=o.item
-                where i.patient=%s and o.status='Reserved' and (deadline<=clock_timestamp() or %s)""",
-                (p, expired),
-            ).fetchall():
-                cancel(c, t, o, "Expired")
-                event(c, p, "worker", f"Reservation expired #{o['id']}")
-            held = c.execute(
-                """update orders set status='On hold',owner='Pharmacy',reason='Expiry',
-                next_step='Stop handover and quarantine packs' where item in (select id from items where patient=%s)
-                and status in ('Packed','In transit','Failed') and (expiry<=%s or %s) returning id,item""",
-                (p, today, expired),
-            ).fetchall()
-            for o in held:
-                c.execute(
-                    "update items set status='On hold' where id=%s and status='Ordered'",
-                    (o["item"],),
-                )
-                event(c, p, "worker", f"Expiry hold #{o['id']}")
-                parcels.hold(c, o["id"])
-            if expired:
-                c.execute("update patients set review='Expired' where id=%s", (p,))
-                c.execute("update items set status='Closed' where patient=%s", (p,))
-                continue
-            due = c.execute(
-                """update items i set status='Offered',quoted=s.price from stock s where
-              i.patient=%s and i.version=%s and s.tenant=%s and s.sku=i.sku and
-              (i.status='Scheduled' or (i.status='Deferred' and remind_after<=%s)) and i.depletion<=%s returning i.id""",
-                (p, v, t, today, today + timedelta(days=int(os.getenv("REMINDER_DAYS", "5")))),
-            ).fetchall()
-            if due and delivery_contacts.scope(c, t, p, False):
-                notices.queue(c, p, "reminder")
-                notify(
-                    c,
-                    p,
-                    "ಮರುಪೂರಣದ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ"
-                    if r["language"] == "Kannada"
-                    else "A refill is ready for your review.",
-                )
-                event(c, p, "worker", "Refill reminder queued" if r["messaging"] else "Offer ready")
+            try:
+                with c.transaction():
+                    doc = c.execute(
+                        "select expires,recalled from documents where patient=%s and version=%s",
+                        (p, v),
+                    ).fetchone()
+                    expired = doc["expires"] < today
+                    if (
+                        doc["expires"]
+                        <= today + timedelta(days=int(os.getenv("FOLLOW_UP_DAYS", "10")))
+                        and not doc["recalled"]
+                    ):
+                        c.execute(
+                            "update documents set recalled=true where patient=%s and version=%s",
+                            (p, v),
+                        )
+                        notify(
+                            c,
+                            p,
+                            "ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕಿಸಿ"
+                            if r["language"] == "Kannada"
+                            else "Please contact your clinic for follow-up.",
+                        )
+                    for o in c.execute(
+                        """select o.*,i.sku from orders o join items i on i.id=o.item
+                        where i.patient=%s and o.status='Reserved' and (deadline<=clock_timestamp() or %s)""",
+                        (p, expired),
+                    ).fetchall():
+                        cancel(c, t, o, "Expired")
+                        event(c, p, "worker", f"Reservation expired #{o['id']}")
+                    held = c.execute(
+                        """update orders set status='On hold',owner='Pharmacy',reason='Expiry',
+                        next_step='Stop handover and quarantine packs' where item in (select id from items where patient=%s)
+                        and status in ('Packed','In transit','Failed') and (expiry<=%s or %s) returning id,item""",
+                        (p, today, expired),
+                    ).fetchall()
+                    for o in held:
+                        c.execute(
+                            "update items set status='On hold' where id=%s and status='Ordered'",
+                            (o["item"],),
+                        )
+                        event(c, p, "worker", f"Expiry hold #{o['id']}")
+                        parcels.hold(c, o["id"])
+                    if expired:
+                        c.execute("update patients set review='Expired' where id=%s", (p,))
+                        c.execute("update items set status='Closed' where patient=%s", (p,))
+                        continue
+                    due = c.execute(
+                        """update items i set status='Offered',quoted=s.price from stock s where
+                      i.patient=%s and i.version=%s and s.tenant=%s and s.sku=i.sku and
+                      (i.status='Scheduled' or (i.status='Deferred' and remind_after<=%s)) and i.depletion<=%s returning i.id""",
+                        (
+                            p,
+                            v,
+                            t,
+                            today,
+                            today + timedelta(days=int(os.getenv("REMINDER_DAYS", "5"))),
+                        ),
+                    ).fetchall()
+                    if due and delivery_contacts.scope(c, t, p, False):
+                        notices.queue(c, p, "reminder")
+                        notify(
+                            c,
+                            p,
+                            "ಮರುಪೂರಣದ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ"
+                            if r["language"] == "Kannada"
+                            else "A refill is ready for your review.",
+                        )
+                        event(
+                            c,
+                            p,
+                            "worker",
+                            "Refill reminder queued" if r["messaging"] else "Offer ready",
+                        )
+            except Exception as error:
+                diagnostics.failure("worker_retry", error)
         c.execute(
             "insert into heartbeat values(1,now()) on conflict(id) do update set last_seen=now()"
         )

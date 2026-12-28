@@ -3,6 +3,11 @@ import { SampleDetails, sampleDirectory } from "./StaffPreview";
 import { Nav, Landing } from "./Public";
 import { Enrolment, Operations } from "./Operations";
 import { Contact, Parcel, ReviewQueue } from "./Delivery";
+import {
+  DispatchPayment,
+  Settlements,
+  TrainingCheckout,
+} from "./DeliveryPayments";
 import { AccountPage, accountRoute, patientHelp } from "./Accounts";
 import React, { useState as useS, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -415,6 +420,7 @@ function Workspace({ plan }: { plan?: string[] }) {
           ["Patients", Users],
           ["Needs attention", Clock3],
           ...(ph ? [["Inventory", Package]] : []),
+          ...(ph && training ? [["QR settlements", Package]] : []),
         ];
   let visible = patients.filter(
     (x) =>
@@ -546,6 +552,13 @@ function Workspace({ plan }: { plan?: string[] }) {
           </p>
         )}
         {ops && o.parcel && <CourierAssignment parcel={o.parcel} save={save} />}
+        {training && ops && o.status === "In transit" && o.parcel && (
+          <DispatchPayment
+            reference={o.parcel.ref}
+            packs={o.quantity}
+            api={api}
+          />
+        )}
         {o.parcel && !pat && (
           <Parcel
             key={o.parcel.ref + "-" + o.parcel.latest}
@@ -783,6 +796,8 @@ function Workspace({ plan }: { plan?: string[] }) {
                 ? orders.map(order)
                 : "No deliveries yet. Packed orders will appear here."}
             </div>
+          ) : training && ph && view === "QR settlements" ? (
+            <Settlements api={api} />
           ) : view == "Inventory" ? (
             <Inventory api={api} save={save} revision={data} />
           ) : (
@@ -1688,6 +1703,13 @@ function App() {
     if (work || directory) window.scrollTo(0, 0);
   }, [hash]);
   if (!demo && hash === "#organisation") return <Enrolment api={api} />;
+  if (training) {
+    const checkout = /^#training-payment\/([a-f0-9-]{36})$/.exec(hash);
+    if (checkout)
+      return (
+        <TrainingCheckout key={checkout[1]} token={checkout[1]} api={api} />
+      );
+  }
   if (directory) return <Workspace plan={plan} />;
   if (
     !demo &&

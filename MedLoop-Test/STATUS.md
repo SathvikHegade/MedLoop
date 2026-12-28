@@ -1,4 +1,15 @@
+## Public product work ? 28 December 2026
+
+Integrated reviewed follow-up 08d6bc3 on release/public-readiness with the existing QR changes preserved. Implemented patient worker savepoints, filtered failure metadata and expired opening-lot handling. The combined-branch run finished with 161 passes and one QR regression assertion failure. The QR test omitted the return reason now required by the reviewed parcel flow; its input was corrected and all 19 delivery tests passed on a fresh database. The two new worker and expired-stock regressions passed separately. Four diagnostic tests, five frontend tests, frontend lint, Ruff and the production build passed. The application is still under development for public release. Live payments, authentication hardening, administrative workflows and deployed release verification remain outstanding.
+
 # MedLoop publication, 26 December 2026
+
+## Training QR payment
+
+- Implemented an order-specific QR, simulated payment confirmation, quantity matching at handover and a pharmacy distribution record. Existing cash-on-delivery orders use their original flow.
+- Verified PostgreSQL migration and delivery regression tests in an isolated training database. Passed 13 delivery tests and a Chrome walkthrough across desktop, tablet and mobile viewport sizes. The example recorded ₹120 collected, ₹15 for the courier, ₹5 for MedLoop and ₹100 remaining for the pharmacy.
+- Verified five frontend tests, the training build and the production bundle filter. The focused formatting check passed for all edited frontend files. Full frontend formatting still reports a pre-existing issue in `web/Delivery.tsx`.
+- The full backend suite passed 142 tests. Restarted the local training stack on port 8002, verified migration 013 and the new UI, and confirmed that the existing delivered training order was preserved. Diagnostics found zero project log files.
 
 ## Current outcome
 

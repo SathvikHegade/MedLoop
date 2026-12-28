@@ -1,5 +1,22 @@
 # MedLoop publication handoff
 
+## Public product work started on 28 December 2026
+
+The current objective is a publicly releasable product. The local release/public-readiness branch integrates reviewed commit 08d6bc3 and preserves the QR payment work. The original QR work is also retained in a Git stash. The remote review was read in full. Its advice to stop at an internship demonstration is superseded by the owner's public-product objective.
+
+Worker processing now uses a savepoint per patient, with scan rotation outside the savepoint and safe error metadata. Expired opening lots can be recorded at their actual expiry and written off. The worker and expired-stock regression tests passed. The combined run finished with 161 passes and one incompatible QR test input, corrected to include the required return reason. All 19 delivery tests passed after correcting that input. Four diagnostic tests, five frontend tests, lint, Ruff and the production build passed. Earlier browser and image scan results remain historical.
+
+Remaining release work includes trusted proxy and account throttling, independent staff authentication factors, stock and pricing setup, staff reassignment, active dispatch pagination, live payment and messaging integration, failure recovery, image security triage and a verified deployment. The QR checkout remains a local simulation. A live payment provider and pharmacy merchant onboarding are required for actual collection. The owner selected Razorpay and confirmed that the pharmacy merchant account still needs setup. Merchant activation and private credentials are an external dependency for live collection.
+
+Release evidence must distinguish code checks, provider sandbox transactions, and the deployed product. Public readiness requires the real user journeys to pass in the target environment, protected accounts, payment and refund reconciliation, operating documentation, backup restoration and the existing security gates. No numeric quality rating or production readiness has been established.
+
+
+## Local QR payment and distribution
+
+Migration 013 adds expiring checkout quotes and pharmacy distribution records. The assigned dispatch operator opens **QR payment on delivery** for an in-transit parcel. The local payer page confirms the fixed amount. Handover must match the paid quantity, and an interruption before handover reverses the simulated payment. The assigned pharmacy can record the agreed distribution once after handover. [Training steps](README.md#qr-payment-on-delivery)
+
+The Chrome walkthrough passed at desktop, tablet and mobile viewport sizes. The 13 delivery tests passed on isolated PostgreSQL, including partial handover, repeated confirmation, payout limits, failed delivery and retry. The production assets exclude the training checkout. Live provider integration and fund movement remain outside this change.
+
 ## Repository documentation
 
 The root README describes the implemented architecture, fulfilment workflow and database relationships. It links to the local walkthrough and release records. The three diagrams are based on the application source and SQL migrations. Historical publication and deployment evidence follows below.

@@ -50,12 +50,13 @@ def adjust(c, u, b):
         require(prior["actor"] == u["login"] and prior["fingerprint"] == fingerprint, 409)
         return
     require(
-        b.delta and (b.reason == "count" or ((b.reason in ("receipt", "opening")) == (b.delta > 0))),
+        b.delta
+        and (b.reason == "count" or ((b.reason in ("receipt", "opening")) == (b.delta > 0))),
         422,
         "Check the quantity and reason.",
     )
     require(
-        b.expiry > head["today"]
+        (b.reason == "opening" or b.expiry > head["today"])
         if b.delta > 0
         else b.reason != "expiry" or b.expiry <= head["today"],
         422,

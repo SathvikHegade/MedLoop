@@ -356,7 +356,7 @@ function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
     (reason === "count" && direction === "add");
   const allowed = stock.lots.filter((x) =>
     increase
-      ? !x.expired
+      ? opening || !x.expired
       : x.available > 0 && (reason !== "expiry" || x.expired),
   );
   function submit(e: FormEvent<HTMLFormElement>) {

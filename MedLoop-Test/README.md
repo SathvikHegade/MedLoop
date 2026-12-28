@@ -37,6 +37,14 @@ S and P are launcher shortcuts. Paste the copied values into the browser. The fi
 
 **Version conflict.** Use a separate private browser window for the patient. For the sixth seeded example, use the local demo secret followed by the digit 5. Keep the offer open. In the clinic window, open ML-0006, select example.png and replace the prescription. Wait for v2 in review. Confirm the old offer in the private window. Expect a review notice, no order and no stock change. The clinic can reopen the case and compare revisions. Run this on untouched fictional data.
 
+## QR payment on delivery
+
+Use a fictional order and sign in as `ops`. Once the parcel is **In transit**, open **QR payment on delivery**, select the number of packs being handed over and generate the QR. For the default local address, click **Open training checkout** on the same computer. A phone cannot reach the computer's loopback address.
+
+Choose **Simulate UPI payment** in the checkout. Once the dispatch screen shows **Payment confirmed**, record the matching full or partial delivery. Payment covers only the selected packs. If delivery fails or is stopped before handover, the simulation reverses the payment. An unused code expires in five minutes.
+
+Sign in as `pharmacy`, open **QR settlements**, and enter the agreed courier payout and MedLoop fee. The remaining amount is assigned to the pharmacy before its costs. For example, a ₹120 collection with ₹15 to the courier and ₹5 to MedLoop leaves ₹100 for the pharmacy. This records a simulated distribution. A live UPI gateway, pharmacy merchant onboarding and real fund transfers are outside this training workflow.
+
 ## Stop and resume
 
 Run **Stop MedLoop.cmd** to stop this test project and keep its database. Double-click **Start MedLoop.cmd** again in the same folder to resume. Keep the original .env alongside compose.yaml. A new extraction into an empty folder creates a separate demonstration on first launch.
