@@ -483,18 +483,35 @@ def quarantine(c, u, order):
     # Post-withdrawal access is restricted to custody of already released goods.
     check(u["role"] == "pharmacy", "Access denied", 403)
     o = c.execute(
-        """select o.id,i.sku,i.patient,o.item from orders o join items i on i.id=o.item
+        """select o.id,i.sku,i.patient,o.item,o.cycle from orders o join items i on i.id=o.item
         join assignments a on a.patient=i.patient join staff s using(tenant,login,role)
+        join patients pat on pat.id=i.patient and a.tenant=pat.tenant
         join delivery_scope ds on ds.patient=i.patient and ds.tenant=a.tenant
         where a.tenant=%s and a.login=%s and a.role='pharmacy' and s.enabled
-        and o.id=%s and o.status='On hold' for update of o,a""",
+        and o.id=%s and o.status='On hold' for update of pat,o,a,i""",
         (u["tenant"], u["login"], order),
     ).fetchone()
     check(o, "Hold unavailable")
     c.execute(
         "update orders set status='Quarantined',owner=null,next_step=null where id=%s", (order,)
     )
-    c.execute("update items set status='Closed' where id=%s and status='On hold'", (o["item"],))
+    # Partial handover has already credited supply and advanced the cycle.
+    eligible = (
+        governance.permitted(c, u["tenant"])
+        and c.execute(
+            """select 1 from patients p join documents d using(version)
+        join items i on i.patient=p.id and i.version=p.version
+        where d.patient=p.id and i.id=%s and p.consent='Active' and p.review='Verified'
+        and d.expires >= %s and not exists (select 1 from reconciliation_tasks
+        where order_id=%s and reason='Access revoked')""",
+            (o["item"], today_in_pilot(c), order),
+        ).fetchone()
+    )
+    c.execute(
+        """update items set status=%s,cycle=greatest(cycle,%s)
+        where id=%s and status in ('On hold','Ordered')""",
+        ("Scheduled" if eligible else "Closed", o["cycle"] + int(bool(eligible)), o["item"]),
+    )
     movement(c, u["tenant"], o, "Quarantined", 0)
     c.execute(
         "update parcels set state='Quarantined' where order_id=%s and state='On hold'", (order,)
@@ -544,10 +561,14 @@ def tick(gate=None):
             held = c.execute(
                 """update orders set status='On hold',owner='Pharmacy',reason='Expiry',
                 next_step='Stop handover and quarantine packs' where item in (select id from items where patient=%s)
-                and status in ('Packed','In transit','Failed') and (expiry<=%s or %s) returning id""",
+                and status in ('Packed','In transit','Failed') and (expiry<=%s or %s) returning id,item""",
                 (p, today, expired),
             ).fetchall()
             for o in held:
+                c.execute(
+                    "update items set status='On hold' where id=%s and status='Ordered'",
+                    (o["item"],),
+                )
                 event(c, p, "worker", f"Expiry hold #{o['id']}")
                 parcels.hold(c, o["id"])
             if expired:

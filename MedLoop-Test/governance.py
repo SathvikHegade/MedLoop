@@ -117,6 +117,7 @@ def freeze(c, tenant, pharmacy=None, desk=None):
         for o in orders:
             if o["status"] == "Reserved":
                 cancel(c, tenant, o, "Cancelled")
+                c.execute("update items set status='Closed' where id=%s", (o["item"],))
             elif o["status"] != "On hold":
                 c.execute(
                     """update orders set status='On hold',reason='Access revoked',owner='Pharmacy',

@@ -276,6 +276,7 @@ def test_hold_resolution(case):
         quarantine(c, staff, o)
     with connect() as c, pytest.raises(HTTPException):
         quarantine(c, staff, o)
+    assert x.items()[0]["status"] == "Closed"
     queue = work(staff)
     assert case.stock() == 5 and not queue["holds"] and queue["differences"] == 0
     rows("update movements set delta=-2 where order_id=%s and kind='Reserved' returning id", o)
@@ -320,3 +321,52 @@ def test_two_cycles(case):
         == 2
     )
     assert case.stock() == 4
+
+
+@pytest.mark.parametrize(
+    "outcome", ["partial", "cancel", "pack_expiry", "rx_expiry", "recall", "revoked"]
+)
+def test_reconcile_refill(case, outcome):
+    from governance import freeze
+    from service import quarantine
+
+    x = case.new()
+    tick()
+    if outcome == "partial":
+        x.item("edit", quantity=2, slot="Morning")
+    original = x.items()[0]
+    order = x.item()
+    x.act("pharmacy", "pack", order=order, text="Lot", expiry=START + timedelta(days=4))
+    x.act("ops", "dispatch", order=order)
+    if outcome == "partial":
+        x.act("ops", "partial", order=order, quantity=1, text="One returned")
+    elif outcome in ("pack_expiry", "rx_expiry"):
+        case.day[0] = (
+            START + timedelta(days=5) if outcome == "pack_expiry" else END + timedelta(days=1)
+        )
+    elif outcome == "recall":
+        x.act("clinic", "recall", text="Replacement needed")
+    elif outcome == "revoked":
+        with connect() as c:
+            freeze(c, case.tenant)
+    else:
+        x.act("ops", "cancel_parcel", order=order)
+    tick()
+    assert x.items()[0]["status"] in ("On hold", "Closed")
+    with connect() as c:
+        quarantine(
+            c, dict(role="pharmacy", login=case.tenant + "pharmacy", tenant=case.tenant), order
+        )
+    item = x.items()[0]
+    valid = outcome in ("partial", "cancel", "pack_expiry")
+    assert item["status"] == ("Scheduled" if valid else "Closed")
+    if valid:
+        assert item["cycle"] == original["cycle"] + 1
+        assert item["depletion"] == original["depletion"] + timedelta(
+            days=30 if outcome == "partial" else 0
+        )
+        case.day[0] = max(case.day[0], item["depletion"])
+        tick()
+        assert x.items()[0]["status"] == "Offered"
+    assert case.stock() == (4 if outcome == "partial" else 5)
+    assert len(rows("select id from orders where item=%s", item["id"])) == 1

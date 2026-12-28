@@ -172,6 +172,7 @@ def test_partner_hold(case):
     assert [
         r["status"] for r in rows("select status from orders where id in (%s,%s) order by id", a, b)
     ] == ["On hold", "Cancelled"]
+    assert y.items()[0]["status"] == "Closed"
     assert not login(t + "pharmacy").get("/api/work").json()["patients"]
     assert len(manager.get("/api/control/overview").json()["tasks"]) == 2
     post(manager, "resolve/" + str(a), {}, 409)
