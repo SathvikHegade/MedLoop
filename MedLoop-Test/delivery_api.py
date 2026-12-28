@@ -57,6 +57,16 @@ def transition(c, tenant, desk, ref, command, external=None):
     r = lock(c, u, info["patient"])
     parcel = find(c, info["order_id"])
     if external:
+        # A location scan can overtake a state change. Compare state commands
+        # only to the most recent state, while keeping report ordering intact.
+        if command.action != "report":
+            watermark = c.execute(
+                """select max(sequence) last_sequence, max(occurred) last_event
+                   from parcel_events where tenant=%s and ref=%s
+                   and kind not in ('move','delay')""", (tenant, ref)
+            ).fetchone()
+            parcel = dict(parcel, last_sequence=watermark["last_sequence"] or 0,
+                          last_event=watermark["last_event"])
         try:
             if not courier.report(c, parcel, external):
                 return "ignored"
@@ -71,6 +81,8 @@ def transition(c, tenant, desk, ref, command, external=None):
     }
     if command.action not in allowed.get(parcel["state"], ()):
         if external:
+            if parcel["state"] in allowed and command.action != "dispatch":
+                raise HTTPException(409, "Prerequisite missing. Retry after the earlier event.")
             return "ignored"
         raise HTTPException(409, "This update is no longer available.")
     action = Action(
@@ -85,6 +97,12 @@ def transition(c, tenant, desk, ref, command, external=None):
 
 
 def callback(c, t, provider, event, desk=""):
+    # Roll back the deduplication key even if a caller catches the retry error.
+    with c.transaction():
+        return _apply_callback(c, t, provider, event, desk)
+
+
+def _apply_callback(c, t, provider, event, desk):
     require(
         event.occurred <= c.execute("select clock_timestamp() n").fetchone()["n"],
         "Invalid event time",

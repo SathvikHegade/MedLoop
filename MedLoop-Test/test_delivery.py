@@ -483,3 +483,29 @@ def test_d08_no_live(monkeypatch):
         monkeypatch.setenv("DELIVERY_SMS", "live")
         with pytest.raises(RuntimeError):
             validate()
+
+
+def test_early_delivery_retry(case):
+    _, _, ref = packed(case)
+    dispatch = payload(shipment=ref, action="dispatch", sequence=1)
+    delivery = payload(shipment=ref, action="deliver", sequence=2)
+    def send(event):
+        return hook(case.tenant, "courier", event)
+    assert send(delivery).status_code == 409
+    assert send(dispatch).json() == "recorded"
+    assert send(delivery).json() == "recorded"
+    assert info(ref)["state"] == "Delivered"
+    assert send(delivery).json() == "duplicate"
+
+
+def test_report_before_fail(case):
+    _, _, ref = packed(case)
+    def send(event):
+        return hook(case.tenant, "courier", event).json()
+    assert send(payload(shipment=ref, action="dispatch", sequence=1)) == "recorded"
+    fail = payload(shipment=ref, action="fail", sequence=2)
+    assert send(payload(shipment=ref, action="report", sequence=3, report=observation())) == "recorded"
+    assert send(fail) == "recorded"
+    assert info(ref)["state"] == "Failed"
+    assert send(fail) == "duplicate"
+    assert send(payload(shipment=ref, action="deliver", sequence=1)) == "ignored"

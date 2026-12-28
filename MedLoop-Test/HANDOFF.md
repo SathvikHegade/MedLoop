@@ -132,3 +132,5 @@ State: RC4 local hardening reports remain historical; current release gate remai
 3. Integration owner: obtain provider approval and credentials, validate provider sandbox contracts (especially ambiguous outcomes, STOP handling and callback reconciliation), then approve activation only in an authorised environment.
 4. Clinical, pharmacy, privacy and legal owners: review identity, consent, retention, correction, recall and Kannada language coverage before any real patient pilot.
 5. Review `git diff` and generated evidence/screenshots; commit only when explicitly requested. Hosted GitHub Actions was not run from this workspace.
+
+- Phase 1 / Allow retry of early scans and separate courier state from location ordering. Local focused tests passed.

@@ -155,7 +155,7 @@ def publish(c, r, order, kind, state, report=None, external=None, delivered=0):
     ).fetchone()["id"]
     c.execute(
         """update parcels set state=%s,area=%s,seen=%s,eta=%s,observed_by=%s,delayed=%s,
-        last_event=%s,last_sequence=coalesce(%s,last_sequence),latest=coalesce(%s,latest) where ref=%s""",
+        last_event=greatest(last_event,%s),last_sequence=greatest(%s,last_sequence),latest=coalesce(%s,latest) where ref=%s""",
         (state, area, seen, eta, by, delayed, occurred, seq, None if coalesced else event_id, ref),
     )
     if coalesced:
