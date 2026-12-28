@@ -1,5 +1,6 @@
 """Process-level diagnostics. Keep application and library data out of every sink."""
 
+import builtins
 import json
 import logging
 import os
@@ -8,8 +9,18 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from psycopg import errors as database_errors
+
 LIMIT = 5 * 1024 * 1024
 EVENTS = frozenset({"request", "transaction_failed", "account_retry", "worker_retry", "started"})
+
+ERROR_TYPES = frozenset(
+    name
+    for module in (builtins, database_errors)
+    for name, value in vars(module).items()
+    if isinstance(value, type) and issubclass(value, Exception)
+)
+SOURCE_FILES = frozenset(path.name for path in Path(__file__).resolve().parent.glob("*.py"))
 
 
 class SafeFormatter(logging.Formatter):
@@ -24,28 +35,11 @@ class SafeFormatter(logging.Formatter):
             kind = getattr(record, "error_type", None)
             source = getattr(record, "source", None)
             line = getattr(record, "line", None)
-            if type(kind) is str and kind in (
-                "ValueError",
-                "TypeError",
-                "KeyError",
-                "RuntimeError",
-                "OSError",
-                "TimeoutError",
-                "ZeroDivisionError",
-                "AttributeError",
-            ):
+            if type(kind) is str and kind in ERROR_TYPES:
                 data["error_type"] = kind
             if (
-                source
-                in {
-                    "service.py",
-                    "inventory.py",
-                    "db.py",
-                    "channels.py",
-                    "notices.py",
-                    "parcels.py",
-                    "delivery_channels.py",
-                }
+                type(source) is str
+                and source in SOURCE_FILES
                 and type(line) is int
                 and 0 < line < 100000
             ):
@@ -67,15 +61,19 @@ def report(event, **fields):
     logging.getLogger("medloop").log(level, event, extra=fields)
 
 
-def failure(event, error):
+def failure(event, error, **fields):
     traceback = error.__traceback__
-    while traceback and traceback.tb_next:
+    location = None
+    while traceback:
+        if Path(traceback.tb_frame.f_code.co_filename).name in SOURCE_FILES:
+            location = traceback
         traceback = traceback.tb_next
     report(
         event,
         error_type=type(error).__name__,
-        source=Path(traceback.tb_frame.f_code.co_filename).name if traceback else "",
-        line=traceback.tb_lineno if traceback else 0,
+        source=Path(location.tb_frame.f_code.co_filename).name if location else "",
+        line=location.tb_lineno if location else 0,
+        **fields,
     )
 
 

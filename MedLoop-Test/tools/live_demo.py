@@ -180,11 +180,8 @@ class Tour:
         show(review)
         ensure(review.count() == 1, "Could not isolate this training request.")
         button(review, "Verify and approve").click()
-        codes = p.locator(".review ol li")
-        codes.first.wait_for()
-        self.codes = [v.strip() for v in codes.all_text_contents()]
-        ensure(len(self.codes) == 10, "Expected ten single-use factors.")
-        button(p, "Hide codes").click()
+        self.codes = mailbox(self.address, "verification codes")["codes"]
+        ensure(len(self.codes) == 10, "Expected ten recipient-only single-use factors.")
         show(button(p, "End review"))
         button(p, "End review").click()
 

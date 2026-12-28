@@ -18,6 +18,10 @@ def training():
     return mode() == "training"
 
 
+def patient_access():
+    return training() or os.getenv("PATIENT_ACCESS", "off") == "invitation"
+
+
 def _bounded_days(name, default):
     value = os.getenv(name, default)
     if not value.isascii() or not value.isdigit() or not 1 <= int(value) <= 365:
@@ -37,6 +41,10 @@ def trusted_proxies():
 
 
 def validate():
+    if os.getenv("PATIENT_ACCESS", "off") not in ("off", "invitation"):
+        raise RuntimeError("Invalid PATIENT_ACCESS setting")
+    if os.getenv("VIRTUAL_FINANCE", "0") not in ("0", "1"):
+        raise RuntimeError("Invalid VIRTUAL_FINANCE setting")
     environment = mode()
     trusted_proxies()
     if environment not in ("training", "test", "staging", "production"):

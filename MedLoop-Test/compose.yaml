@@ -6,6 +6,7 @@ x-service: &service
   build: .
   environment: &env
     MEDLOOP_MODE: training
+    VIRTUAL_FINANCE: ${VIRTUAL_FINANCE:-0}
     ACCOUNT_ORIGIN: http://127.0.0.1:${MEDLOOP_PORT:?Run python setup_local.py}
     ACCOUNT_INBOX: /private-mail
     DELIVERY_PRIVATE_DIR: /private-mail/delivery
@@ -43,10 +44,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: python seed.py
+    command: python initialize.py
     environment:
       <<: *env
       DEMO_SECRET: ${DEMO_SECRET:?Run python setup_local.py}
+      MEDLOOP_EMPTY: ${MEDLOOP_EMPTY:-0}
   api:
     <<: *service
     volumes: ["mail:/private-mail"]

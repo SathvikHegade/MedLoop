@@ -159,7 +159,9 @@ def test_training_qr_partial_and_settlement(case):
     assert ops.get(settlement).status_code == 403
     assert pharmacy.get(settlement).json()[0]["amount_paise"] == 12000
     payout = settlement + "/" + str(order)
-    assert pharmacy.post(payout, json=dict(courier_paise=12001, platform_paise=0)).status_code == 422
+    assert (
+        pharmacy.post(payout, json=dict(courier_paise=12001, platform_paise=0)).status_code == 422
+    )
     for _ in range(2):
         assert pharmacy.post(payout, json=dict(courier_paise=1500, platform_paise=500)).is_success
     assert pharmacy.post(payout, json=dict(courier_paise=0, platform_paise=0)).status_code == 409
@@ -542,8 +544,10 @@ def test_early_delivery_retry(case):
     _, _, ref = packed(case)
     dispatch = payload(shipment=ref, action="dispatch", sequence=1)
     delivery = payload(shipment=ref, action="deliver", sequence=2)
+
     def send(event):
         return hook(case.tenant, "courier", event)
+
     assert send(delivery).status_code == 409
     assert send(dispatch).json() == "recorded"
     assert send(delivery).json() == "recorded"
@@ -553,11 +557,15 @@ def test_early_delivery_retry(case):
 
 def test_report_before_fail(case):
     _, _, ref = packed(case)
+
     def send(event):
         return hook(case.tenant, "courier", event).json()
+
     assert send(payload(shipment=ref, action="dispatch", sequence=1)) == "recorded"
     fail = payload(shipment=ref, action="fail", sequence=2)
-    assert send(payload(shipment=ref, action="report", sequence=3, report=observation())) == "recorded"
+    assert (
+        send(payload(shipment=ref, action="report", sequence=3, report=observation())) == "recorded"
+    )
     assert send(fail) == "recorded"
     assert info(ref)["state"] == "Failed"
     assert send(fail) == "duplicate"
@@ -604,3 +612,35 @@ def test_staff_return(case):
     assert ph.post(f"/api/holds/{order}/quarantine").is_success
     assert x.items()[0]["status"] == "Scheduled"
     assert case.stock() == 5
+
+
+def test_callback_allows_bounded_host_clock_skew(case):
+    event = dict(event_id=secrets.token_hex(10), mobile=PHONE, command="STOP")
+    with connect() as c:
+        event["occurred"] = (
+            c.execute("select clock_timestamp() n").fetchone()["n"] + timedelta(milliseconds=500)
+        ).isoformat()
+    assert hook(case.tenant, "sms", event).is_success
+    with connect() as c:
+        event["occurred"] = (
+            c.execute("select clock_timestamp() n").fetchone()["n"] + timedelta(seconds=10)
+        ).isoformat()
+    event["event_id"] = secrets.token_hex(10)
+    assert hook(case.tenant, "sms", event).status_code == 422
+    assert not rows("select 1 from delivery_callbacks where event_key=%s", event["event_id"])
+
+
+def test_delivery_acceptance_is_assigned_persistent_and_idempotent(case):
+    _, order, ref = packed(case)
+    route = "/api/parcel/accept/" + ref
+    assert signed(case.tenant + "pharmacy").post(route, json={}).status_code == 403
+    assert signed("ops").post(route, json={}).status_code == 404
+    courier = signed(case.tenant + "ops")
+    first = courier.post(route, json={})
+    assert first.is_success
+    assert courier.post(route, json={}).json() == first.json()
+    assert len(rows("select 1 from delivery_acceptances where order_id=%s", order)) == 1
+    entry = next(row for row in courier.get("/api/work").json()["orders"] if row["id"] == order)
+    assert entry["parcel"]["accepted_at"]
+    assert cmd(courier, ref, "dispatch").is_success
+    assert courier.post(route, json={}).status_code == 404

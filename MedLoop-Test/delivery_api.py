@@ -2,6 +2,7 @@
 
 import hmac
 import time
+from datetime import timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -10,6 +11,7 @@ from pydantic import AwareDatetime, Field, ValidationError
 import delivery_contacts as contacts
 from db import connect
 from delivery_contacts import Strict, require
+from delivery_text import AREAS
 from fulfilment import courier
 from parcels import Observation, Transition, find, issue
 from service import Action, change, lock
@@ -56,6 +58,12 @@ def transition(c, tenant, desk, ref, command, external=None):
     u = dict(tenant=tenant, role="ops", login=desk, patient=None)
     r = lock(c, u, info["patient"])
     parcel = find(c, info["order_id"])
+    if command.report:
+        organisation = c.execute(
+            "select service_areas from organisations where name=%s", (tenant,)
+        ).fetchone()
+        allowed = organisation["service_areas"] if organisation else AREAS
+        require(command.report.area in allowed, "Select a configured service area.", 422)
     if external:
         # A location scan can overtake a state change. Compare state commands
         # only to the most recent state, while keeping report ordering intact.
@@ -63,10 +71,14 @@ def transition(c, tenant, desk, ref, command, external=None):
             watermark = c.execute(
                 """select max(sequence) last_sequence, max(occurred) last_event
                    from parcel_events where tenant=%s and ref=%s
-                   and kind not in ('move','delay')""", (tenant, ref)
+                   and kind not in ('move','delay')""",
+                (tenant, ref),
             ).fetchone()
-            parcel = dict(parcel, last_sequence=watermark["last_sequence"] or 0,
-                          last_event=watermark["last_event"])
+            parcel = dict(
+                parcel,
+                last_sequence=watermark["last_sequence"] or 0,
+                last_event=watermark["last_event"],
+            )
         try:
             if not courier.report(c, parcel, external):
                 return "ignored"
@@ -106,7 +118,10 @@ def callback(c, t, provider, event, desk=""):
 
 def _apply_callback(c, t, provider, event, desk):
     require(
-        event.occurred <= c.execute("select clock_timestamp() n").fetchone()["n"],
+        # Signed clients and PostgreSQL may run on different host clocks.
+        # Permit at most one second of forward skew; retain replay/signature checks.
+        event.occurred
+        <= c.execute("select clock_timestamp() n").fetchone()["n"] + timedelta(seconds=1),
         "Invalid event time",
         422,
     )
@@ -186,6 +201,20 @@ def routes(user):
     def choices(p: int, body: contacts.Choices, u=Depends(user)):
         with connect() as c:
             return contacts.choose(c, assigned(c, u, p), u, body)
+
+    @router.post("/accept/{ref}")
+    def accept(ref: str, u=Depends(user)):
+        from parcels import accept_delivery
+
+        require(u["role"] == "ops", status=403)
+        with connect() as c:
+            item = c.execute(
+                "select patient,order_id from parcels where ref=%s and tenant=%s and parent is null",
+                (ref, u["tenant"]),
+            ).fetchone()
+            require(item, status=404)
+            lock(c, u, item["patient"])
+            return accept_delivery(c, u["tenant"], item["order_id"], u["login"])
 
     @router.post("/dispatch/{ref}")
     def dispatch(ref: str, body: Transition, u=Depends(user)):

@@ -1,3 +1,11 @@
+## Active implementation, 28 December 2026
+
+The latest owner instruction prioritises missing application features and focused checks. Dynamic organisation, pharmacy, virtual finance and connected-delivery workflows are implemented. Latest additions include notification read/unread filtering, approval notices, pharmacy totals and immutable delivery acceptance through migration 021. Four related checks and TypeScript compilation passed. The broad run was stopped on instruction. Existing completed checks remain baseline evidence; do not repeatedly rerun them. No source was pushed and no public service was deployed. See HANDOFF.md for the next implementation step.
+
+## Current completion integration
+
+The empty-database API journey passed across an independently registered clinic and pharmacy, dynamic staff and medicine setup, genuine virtual debit and delivery settlement. Finance and RC4 regression modules passed 19 tests after the membership join correction. The new bootstrap and reports require their next focused rerun. New UI compilation passes, but browser and real process restart verification are pending. See the current milestone at the top of HANDOFF.md for exact state and next steps.
+
 ## Completion assignment Phase A
 
 Explicit proxy trust, client/account login throttling and HTTP validation feedback are implemented. Settings/proxy tests passed 48 checks. Account-access tests passed 13 checks in disposable PostgreSQL. The active brief now requires persistent virtual accounting, with live payment integration outside scope. Next milestone is empty-database organisation onboarding and dynamic catalogue setup.

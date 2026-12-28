@@ -1,5 +1,51 @@
 # MedLoop publication handoff
 
+## Active development checkpoint, 28 December 2026
+
+Branch `release/public-readiness`, starting checkpoint `751e5ee`. The latest instruction is `C:/Users/sathv/.codex/attachments/0b76c649-004c-4558-9b59-8d85037e3a0e/Pasted text.txt`. Implement missing features first, use focused verification and brief notes. Stop repeating broad suites, browser journeys, scans and documentation. Preserve the earlier product requirements and security gates. No push or deployment is authorised.
+
+Implemented across the connected application: independent clinic/hospital/pharmacy registration and private owner verification/recovery, staff activation and roles, profiles and bilateral partnerships, medicine catalogue and batch inventory, persistent virtual funding/payment/QR/COD/settlement/refunds, receipts, notification history, financial reports and cross-organisation workspaces. A genuine empty-database browser journey completed delivery and API/worker restart before the strategy update. New explicit patient invitation access outside training is opt-in with PATIENT_ACCESS=invitation. Default non-training patient access remains closed. Production is still locked.
+
+Latest vertical features: read/unread notification controls and unread filtering for every role, organisation approval notices, pharmacy inventory/fulfilment totals and persistent courier acceptance. Migration 021 adds the immutable delivery acceptance record. Migrations 014-020 cover organisation onboarding, catalogue, virtual ledgers, QR selection, care memberships, pharmacy earnings ownership and service areas. Prior migration files and schema.sql were preserved. Only disposable databases have received these changes.
+
+Focused verification: four checks passed in 22.38 seconds for notification ownership/read state, acceptance assignment/idempotency, cross-organisation integration and restricted onboarding. TypeScript compilation passed. Earlier full integration had 183 passes. The subsequent broad run was interrupted on the owner's instruction and is not evidence of completion. The earlier CI returns workflow and recovery drill finished successfully. Do not repeat them without a relevant change.
+
+Current runtime fixtures: disposable PostgreSQL container medloop-completion-db on loopback 64603, isolated CI stack medloop-completion-ci-1228 on loopback 64604. Its private settings and screenshots are outside the repository in the OS temporary directory. The original installation and volumes were not reset. Never print settings or inbox contents.
+
+Next implementation step: inspect only the existing notification adapters and complete missing independent provider preparation. Use approved access later, keep live sends off. Continue any remaining UI-backed functionality, then one integration check at the final milestone. Keep local commits focused. Public hosting remains blocked by image findings and occupied Supabase free slots; no resource changes or repeated scans are needed now.
+
+The older sections below are historical and may describe work now completed.
+
+
+## Completion milestone in progress
+
+Working branch release/public-readiness, latest local checkpoint 751e5ee. User brief remains C:/Users/sathv/.codex/attachments/3df6e3bc-ea9a-4a6e-8164-0eff9d894f8f/Pasted text.txt. Commercial launch and real payment integration are outside scope. Only virtual money is used.
+
+New sequential migrations are 014 organisation owner/contact verification, 015 dynamic medicine catalogue, 016 persistent balanced virtual transfers and notifications, 017 explicit QR-at-delivery selection, and 018 care memberships and pharmacy stock ownership. Earlier migrations, including 013, were preserved. These new migrations have run only on disposable test databases, not the user's installation.
+
+Implemented code includes empty startup via start-empty, owner registration without document uploads, recipient-only staff sign-in factors, catalogue and prices, virtual wallets/funding/fees/payment/QR/COD/refunds/settlement, receipts, notifications, financial reports, profile editing, team reassignment, bilateral partnerships and explicit staff workspaces. These are under integration verification. The two organisations have independent accounts and pharmacy-owned stock.
+
+Verified results this turn:
+- 48 settings/proxy tests and 13 initial account-access tests.
+- 9 onboarding/launcher/organisation checks before membership work.
+- 16 account-access and onboarding checks after recipient-only factor delivery.
+- 8 finance/reliability checks before membership integration.
+- Initial membership regression had 14 failures from one ambiguous SQL role column. Qualified that column and reran finance plus RC4: 19 passed.
+- Empty-database onboarding module: 4 passed, including separate clinic/pharmacy registration, staff activation, bilateral acceptance, new medicine and lots, patient consent/upload/human review, refill, virtual debit, delivery, recipient credits and notifications without seed(). This test has since been upgraded to use the actual secure bootstrap function and check reports; rerun it.
+- TypeScript compilation passes. Browser and restart verification of the new full flow are still pending. Earlier browser checks are historical evidence.
+
+The isolated Docker container medloop-completion-db was created by this task, ID 8d2d9cf433302ae18534876096f06f52d3b6445a7df4041a2585df52151bd433, loopback port 64603, PostgreSQL 16. Its credential is an explicitly synthetic fixture supplied in tool calls, never a production secret. Disposable databases created during testing remain in it. Each new pytest invocation must use a fresh database because test_app.secret is generated once per process and seed() preserves existing accounts. Reusing a seeded database across processes produces misleading authentication failures.
+
+Exact next steps:
+1. Rerun test_onboarding.py after bootstrap/report changes. Test fresh finance+RC4 result is already 19 passes after the join fix.
+2. Add focused profile/reassignment/multiple-delivery and cross-organisation revocation/returns tests, stock history/pagination and remaining report checks.
+3. Build a training client outside the workspace, run browser workflows with separate contexts and a real process restart. Run existing CI browser scripts in order against an isolated sample stack.
+4. Complete remaining configuration/data gaps, run final full suite once stable, current image/security scan, deployment preparation and documentation.
+5. Commit verified milestones locally. Do not push or deploy. Keep STATUS.md current and distinguish implemented from verified.
+
+Known remaining work includes browser verification, real restart evidence, complete service-location configuration, report/dashboard review and pagination, advanced partnership/offboarding edge cases, current image findings, optional live messaging access, hosted capacity check and free deployment preparation. Do not describe this branch as finished or production-ready.
+
+
 ## Active completion assignment
 
 The current brief is the owner's attachment at C:/Users/sathv/.codex/attachments/3df6e3bc-ea9a-4a6e-8164-0eff9d894f8f/Pasted text.txt, read in full on 28 December 2026. It supersedes live Razorpay plans. Complete the persistent application with virtual money only, dynamic empty-database onboarding, organisation administration, catalogue, delivery, notifications and accounting. Commercial launch and public deployment are outside scope pending explicit approval.

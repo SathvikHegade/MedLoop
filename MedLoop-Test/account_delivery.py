@@ -52,3 +52,24 @@ def deliver(address, kind, login="", token=""):
         return True
     except (ValueError, OSError):
         return False
+
+
+def deliver_codes(address, login, codes):
+    """Send authentication factors only to the verified account recipient."""
+    try:
+        if not training():
+            from mail_transport import enqueue
+
+            return enqueue(address, "verification codes", login, "", codes=codes)
+        root = directory()
+        mailbox = root / digest(address)
+        mailbox.mkdir(mode=0o700, exist_ok=True)
+        path = mailbox / secrets.token_hex(20)
+        with open(
+            path, "x", encoding="utf8", opener=lambda name, flags: os.open(name, flags, 0o600)
+        ) as output:
+            json.dump({"event": "verification codes", "login": login, "codes": codes}, output)
+        path.replace(path.with_suffix(".json"))
+        return True
+    except (ValueError, OSError):
+        return False

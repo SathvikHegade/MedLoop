@@ -1,7 +1,18 @@
 /// <reference types="vite/client" />
+import { rupees } from "./money";
+import { CareContext, PartnerReturns } from "./Organisation";
+import {
+  Wallet,
+  Inbox,
+  OrderPayment,
+  FinanceReceipt,
+  InternalPaymentQR,
+  VirtualCheckout,
+} from "./Finance";
 import { SampleDetails, sampleDirectory } from "./StaffPreview";
 import { Nav, Landing } from "./Public";
-import { Enrolment, Operations } from "./Operations";
+import { Operations } from "./Operations";
+import { Registration } from "./Registration";
 import { Contact, Parcel, ReviewQueue } from "./Delivery";
 import {
   DispatchPayment,
@@ -59,6 +70,7 @@ async function api(path: string, b?: any, review = "") {
       : {},
   );
   if (res.status === 401 && path != "login" && path != "work") {
+    location.hash = "#staff";
     location.reload();
     throw Error("Sign in again");
   }
@@ -101,6 +113,7 @@ function Sheet({ children, close }: any) {
 }
 function Workspace({ plan }: { plan?: string[] }) {
   const opener = React.useRef<HTMLButtonElement>(null);
+  const [chosenPharmacy, setChosenPharmacy] = useS("");
   let [data, D] = useS<any>(() =>
       demo ? sampleDirectory(plan || []) : undefined,
     ),
@@ -114,7 +127,7 @@ function Workspace({ plan }: { plan?: string[] }) {
     [show, toggle] = useS(false),
     [filter, FilterBy] = useS("All statuses"),
     [sort, Sort] = useS(false),
-    [patient, P] = useS(training && location.hash === patientHash),
+    [patient, P] = useS(location.hash === patientHash),
     [count, C] = useS(1),
     [reply, R] = useS("");
   async function run(task) {
@@ -184,7 +197,7 @@ function Workspace({ plan }: { plan?: string[] }) {
   useEffect(() => {
     if (demo) return undefined;
     const route = () => {
-      P(training && location.hash === patientHash);
+      P(location.hash === patientHash);
       M("");
       toggle(false);
     };
@@ -392,7 +405,13 @@ function Workspace({ plan }: { plan?: string[] }) {
       </>
     );
   if (["org_admin", "platform"].includes(data.user.role))
-    return <Operations api={api} user={data.user} />;
+    return (
+      <Operations
+        api={api}
+        user={data.user}
+        virtualFinance={data.virtual_finance}
+      />
+    );
   let { user, patients, stock, orders } = data,
     role = user.role,
     pat = role == "patient",
@@ -413,14 +432,39 @@ function Workspace({ plan }: { plan?: string[] }) {
         ].includes(x.review) ||
         x.recalled;
   let tabs = ops
-    ? [["Dispatch", Truck]]
+    ? [
+        ["Dispatch", Truck],
+        ...(data.virtual_finance
+          ? [
+              ["Virtual wallet", Package],
+              ["Notifications", MessageCircle],
+            ]
+          : []),
+      ]
     : pat
-      ? [["My refills", MessageCircle]]
+      ? [
+          ["My refills", MessageCircle],
+          ...(data.virtual_finance
+            ? [
+                ["Virtual wallet", Package],
+                ["Notifications", MessageCircle],
+              ]
+            : []),
+        ]
       : [
           ["Patients", Users],
           ["Needs attention", Clock3],
-          ...(ph ? [["Inventory", Package]] : []),
-          ...(ph && training ? [["QR settlements", Package]] : []),
+          ...(ph
+            ? [
+                ["Inventory", Package],
+                ["Returns", Package],
+              ]
+            : []),
+          ...(ph && training && !data.virtual_finance
+            ? [["QR settlements", Package]]
+            : []),
+          ...(ph && data.virtual_finance ? [["Virtual wallet", Package]] : []),
+          ...(data.virtual_finance ? [["Notifications", MessageCircle]] : []),
         ];
   let visible = patients.filter(
     (x) =>
@@ -478,7 +522,19 @@ function Workspace({ plan }: { plan?: string[] }) {
     M("");
   };
   const Frame = pat ? React.Fragment : Sheet;
-  let title = ops ? "Dispatch" : pat ? "My refills" : view;
+  let title = ["Virtual wallet", "Notifications"].includes(view)
+    ? view
+    : ops
+      ? "Dispatch"
+      : pat
+        ? "My refills"
+        : view;
+  const offerFees =
+    (data.fees?.delivery_paise || 0) + (data.fees?.platform_paise || 0);
+  const offerTotal = (x: { quoted: number; quantity: number }) =>
+    data.virtual_finance
+      ? rupees(x.quoted * x.quantity * 100 + offerFees)
+      : "₹" + x.quoted * x.quantity;
   let line = (x: { id: number; cycle: number }) => ({
     item: x.id,
     cycle: x.cycle,
@@ -542,7 +598,9 @@ function Workspace({ plan }: { plan?: string[] }) {
             : " · ₹" +
               o.amount +
               (training
-                ? " · Simulated pay on delivery"
+                ? data.virtual_finance
+                  ? " · Virtual transaction"
+                  : " · Simulated pay on delivery"
                 : " · Pay on delivery")}
         </p>
         {o.owner && (
@@ -551,20 +609,56 @@ function Workspace({ plan }: { plan?: string[] }) {
             {o.next_step}
           </p>
         )}
-        {ops && o.parcel && <CourierAssignment parcel={o.parcel} save={save} />}
-        {training && ops && o.status === "In transit" && o.parcel && (
-          <DispatchPayment
-            reference={o.parcel.ref}
-            packs={o.quantity}
-            api={api}
-          />
+        {data.virtual_finance && (
+          <OrderPayment api={api} order={o.id} patient={pat} revision={data} />
         )}
+        {data.virtual_finance && ops && o.status === "In transit" && (
+          <InternalPaymentQR api={api} order={o.id} />
+        )}
+        {ops && o.parcel?.accepted_at && (
+          <p>
+            Delivery accepted /{" "}
+            {new Date(o.parcel.accepted_at).toLocaleString()}
+          </p>
+        )}
+        {ops && o.status === "Packed" && o.parcel && !o.parcel.accepted_at && (
+          <div className="actions">
+            <button
+              onClick={() => {
+                if (
+                  confirm("Accept responsibility for this assigned delivery?")
+                )
+                  void save(
+                    "parcel/accept/" + o.parcel.ref,
+                    {},
+                    "Delivery accepted.",
+                  );
+              }}
+            >
+              Accept delivery
+            </button>
+            <small>Dispatching also records acceptance.</small>
+          </div>
+        )}
+        {ops && o.parcel && <CourierAssignment parcel={o.parcel} save={save} />}
+        {training &&
+          !data.virtual_finance &&
+          ops &&
+          o.status === "In transit" &&
+          o.parcel && (
+            <DispatchPayment
+              reference={o.parcel.ref}
+              packs={o.quantity}
+              api={api}
+            />
+          )}
         {o.parcel && !pat && (
           <Parcel
             key={o.parcel.ref + "-" + o.parcel.latest}
             parcel={o.parcel}
             ops={ops}
             quantity={o.quantity}
+            areas={data.areas}
             send={(action, body) => {
               if (
                 !confirm(
@@ -693,6 +787,9 @@ function Workspace({ plan }: { plan?: string[] }) {
             )}
           </button>
         ))}
+        {!pat && (
+          <CareContext api={api} current={user.tenant} revision={data} />
+        )}
       </Nav>
       <main>
         <header className="band">
@@ -729,6 +826,7 @@ function Workspace({ plan }: { plan?: string[] }) {
                 <button
                   onClick={(e) => {
                     opener.current = e.currentTarget;
+                    setChosenPharmacy("");
                     N("new");
                   }}
                 >
@@ -755,6 +853,42 @@ function Workspace({ plan }: { plan?: string[] }) {
           </div>
         </header>
         <div className="wrap section content">
+          {ph &&
+            data.pharmacy_summary &&
+            !["Virtual wallet", "Notifications"].includes(view) && (
+              <section aria-label="Pharmacy dashboard" className="panel">
+                <h2>Pharmacy overview</h2>
+                <dl className="ops-grid">
+                  {[
+                    ["Medicines", data.pharmacy_summary.products],
+                    ["Available unexpired packs", data.pharmacy_summary.usable],
+                    ["Low-stock medicines", data.pharmacy_summary.low],
+                    [
+                      "Packs expiring within 30 days",
+                      data.pharmacy_summary.expiring,
+                    ],
+                    ["Expired packs", data.pharmacy_summary.expired],
+                    [
+                      "Orders to pack in this workspace",
+                      data.pharmacy_summary.reserved,
+                    ],
+                    [
+                      "Active deliveries in this workspace",
+                      data.pharmacy_summary.delivering,
+                    ],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p>
+                  Inventory covers your pharmacy. Order counts cover your
+                  assigned workspace.
+                </p>
+              </section>
+            )}
           {!demo && <ReviewQueue items={data.delivery_review} />}
           {ph && data.holds?.length > 0 && (
             <section className="holds">
@@ -790,11 +924,34 @@ function Workspace({ plan }: { plan?: string[] }) {
               cash receipts
             </p>
           )}
-          {ops ? (
+          {ph && view === "Returns" ? (
+            <PartnerReturns api={api} />
+          ) : data.virtual_finance && view === "Notifications" ? (
+            <Inbox api={api} />
+          ) : data.virtual_finance && view === "Virtual wallet" ? (
+            <Wallet api={api} />
+          ) : ops ? (
             <div className="grid">
               {orders.length
                 ? orders.map(order)
                 : "No deliveries yet. Packed orders will appear here."}
+              {data.has_more && (
+                <button
+                  className="light"
+                  onClick={() =>
+                    run(async () => {
+                      const next = await api("work?offset=" + orders.length);
+                      D({
+                        ...data,
+                        orders: [...orders, ...next.orders],
+                        has_more: next.has_more,
+                      });
+                    })
+                  }
+                >
+                  Load more deliveries
+                </button>
+              )}
             </div>
           ) : training && ph && view === "QR settlements" ? (
             <Settlements api={api} />
@@ -805,15 +962,16 @@ function Workspace({ plan }: { plan?: string[] }) {
               <>
                 <div className="metrics">
                   {[
-                    ["Patients", patients.length, Users],
+                    ["Patients", data.summary?.total ?? patients.length, Users],
                     [
                       "Needs attention",
-                      patients.filter(queue).length,
+                      data.summary?.attention ?? patients.filter(queue).length,
                       Activity,
                     ],
                     [
                       "Verified",
-                      patients.filter((x) => x.review == "Verified").length,
+                      data.summary?.verified ??
+                        patients.filter((x) => x.review == "Verified").length,
                       ClipboardCheck,
                     ],
                   ].map(([text, num, Icon]: any) => (
@@ -1034,10 +1192,33 @@ function Workspace({ plan }: { plan?: string[] }) {
                   </label>
                   <label>
                     Assigned pharmacy
-                    <select name="pharmacy" required>
+                    <select
+                      name="pharmacy"
+                      required
+                      onChange={(e) => setChosenPharmacy(e.target.value)}
+                    >
                       {data.pharmacies.map((name) => (
                         <option key={name}>{name}</option>
                       ))}
+                    </select>
+                  </label>
+                  <label>
+                    Delivery staff
+                    <select name="desk">
+                      <option value="">
+                        Use the only available delivery team
+                      </option>
+                      {(data.delivery_teams || [])
+                        .filter(
+                          (team) =>
+                            team.pharmacy ===
+                            (chosenPharmacy || data.pharmacies[0]),
+                        )
+                        .map((team) => (
+                          <option key={team.desk} value={team.desk}>
+                            {team.desk}
+                          </option>
+                        ))}
                     </select>
                   </label>
                   {!data.pharmacies.length && (
@@ -1069,7 +1250,7 @@ function Workspace({ plan }: { plan?: string[] }) {
             <SampleDetails person={p} choices={plan} close={close} />
           </Sheet>
         )}
-        {p && detail && (
+        {p && detail && !["Virtual wallet", "Notifications"].includes(view) && (
           <Frame {...(pat ? {} : { close })}>
             {!pat && toast}
             <section
@@ -1104,6 +1285,7 @@ function Workspace({ plan }: { plan?: string[] }) {
                 <AssistedChoices
                   person={p}
                   items={detail.items}
+                  fees={offerFees}
                   today={detail.today}
                   save={save}
                 />
@@ -1357,7 +1539,9 @@ function Workspace({ plan }: { plan?: string[] }) {
                                 <select name={"s" + n} required>
                                   <option value="">Choose</option>
                                   {stock.map((s) => (
-                                    <option key={s.sku}>{s.sku}</option>
+                                    <option key={s.sku} value={s.sku}>
+                                      {s.name ? s.name + " / " + s.sku : s.sku}
+                                    </option>
                                   ))}
                                 </select>
                               </label>
@@ -1521,9 +1705,9 @@ function Workspace({ plan }: { plan?: string[] }) {
                       {pat && x.status === "Offered" && (
                         <>
                           <p>
-                            {x.quantity} × ₹{x.quoted} · ₹0 fees · ₹
-                            {x.quantity * x.quoted} total · {x.window_name}{" "}
-                            delivery
+                            Medicine {rupees(x.quoted * x.quantity * 100)} /
+                            Fees {rupees(offerFees)} / Total {offerTotal(x)} /{" "}
+                            {x.window_name} delivery
                           </p>
                           <details>
                             <summary>Edit packs or delivery window</summary>
@@ -1566,17 +1750,15 @@ function Workspace({ plan }: { plan?: string[] }) {
                                 line(x),
                                 "Reserve " +
                                   x.quantity +
-                                  " × " +
+                                  " pack(s) of " +
                                   x.sku +
-                                  " for ₹" +
-                                  x.quoted * x.quantity +
-                                  " · " +
-                                  x.window_name +
-                                  "?",
+                                  " for " +
+                                  offerTotal(x) +
+                                  " including fees?",
                               )
                             }
                           >
-                            Confirm ₹{x.quoted * x.quantity}
+                            Confirm {offerTotal(x)}
                           </button>
                           <button
                             className="light"
@@ -1702,7 +1884,22 @@ function App() {
         : "MedLoop · Medicine refills";
     if (work || directory) window.scrollTo(0, 0);
   }, [hash]);
-  if (!demo && hash === "#organisation") return <Enrolment api={api} />;
+  if (!demo && /^#receipt\/[0-9]+$/.test(hash))
+    return <FinanceReceipt api={api} order={Number(hash.split("/")[1])} />;
+  if (!demo && /^#virtual-checkout\/[a-f0-9-]{36}$/.test(hash))
+    return <VirtualCheckout api={api} token={hash.split("/")[1]} />;
+  if (!demo && hash === "#organisation")
+    return <Registration key="register" api={api} />;
+  if (!demo && hash === "#organisation-verified")
+    return <Registration key="verified" api={api} completed />;
+  if (!demo && hash.startsWith("#organisation-verify/"))
+    return (
+      <Registration
+        key={hash}
+        api={api}
+        token={hash.slice("#organisation-verify/".length)}
+      />
+    );
   if (training) {
     const checkout = /^#training-payment\/([a-f0-9-]{36})$/.exec(hash);
     if (checkout)

@@ -21,7 +21,7 @@ const rupees = (paise: number) =>
     paise / 100,
   );
 
-function Code({ url }: { url: string }) {
+export function Code({ url }: { url: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const qr = qrcode(0, "M");

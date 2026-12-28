@@ -3,7 +3,13 @@ import { Truck, CheckCircle, MessageSquare } from "lucide-react";
 const channels = ["sms", "whatsapp"];
 const title = (v) => (v === "sms" ? "SMS" : "WhatsApp");
 const training = import.meta.env.MODE === "training";
-const areas = ["Indiranagar", "Domlur", "Ulsoor", "Koramangala", "Jayanagar"];
+const defaultAreas = [
+  "Indiranagar",
+  "Domlur",
+  "Ulsoor",
+  "Koramangala",
+  "Jayanagar",
+];
 
 export function Contact({ initial, patient, api }) {
   const [contact, setContact] = useState(initial),
@@ -204,7 +210,7 @@ export function Contact({ initial, patient, api }) {
   );
 }
 
-export function Parcel({ parcel, ops, quantity, send }) {
+export function Parcel({ parcel, ops, quantity, send, areas = defaultAreas }) {
   const [area, setArea] = useState("");
   const moving = parcel.state === "In transit";
   const ready = parcel.state === "Packed";

@@ -10,20 +10,25 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, Field
 
+import catalogue
 import delivery_api
 import delivery_contacts
 import delivery_payments
 import diagnostics
+import finance
 import governance
 import inventory
+import onboarding
+import organisation_admin
 import parcels
+import partnerships
 from accounts import router as account_router
 from db import connect, digest, os, password, secrets
 from flows import scan
 from fulfilment import reconcile
 from private_docs import documents
 from service import Action, change, check, event, lock, quarantine, today_in_pilot
-from settings import training, validate
+from settings import patient_access, training, validate
 
 COOKIE = os.getenv("SESSION_COOKIE", "ml")
 
@@ -36,6 +41,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(account_router)
+app.include_router(onboarding.router)
 
 
 @app.middleware("http")
@@ -62,10 +68,10 @@ async def headers(req: Request, next):
         return Response(status_code=413)
     try:
         res = await next(req)
-    except Exception:
+    except Exception as error:
         if not req.url.path.startswith("/api/"):
             raise
-        diagnostics.report("transaction_failed", request_id=correlation)
+        diagnostics.failure("transaction_failed", error, request_id=correlation)
         res = JSONResponse({"detail": "Service unavailable. Retry or contact your operator."}, 503)
     diagnostics.report(
         "request",
@@ -93,14 +99,22 @@ async def invalid(req, exc):
 def user(request: Request):
     with connect() as c:
         u = c.execute(
-            """select coalesce(s.login,'patient') login,coalesce(s.role,'patient') role,coalesce(s.tenant,p.tenant) tenant,x.patient
-  from sessions x left join staff s on x.login=s.login left join patients p on x.patient=p.id where x.token=%s and x.expires>now() and (x.patient is not null or s.enabled)""",
+            """select coalesce(s.login,'patient') login,coalesce(s.role,'patient') role,coalesce(x.context_tenant,s.tenant,p.tenant) tenant,s.tenant home_tenant,x.patient
+  from sessions x left join staff s on x.login=s.login left join patients p on x.patient=p.id where x.token=%s and x.expires>now() and (x.patient is not null or (s.enabled and exists(
+    select 1 from care_memberships m where m.login=s.login and m.role=s.role
+    and m.tenant=coalesce(x.context_tenant,s.tenant) and m.active)))""",
             (digest(request.cookies.get(COOKIE, "")),),
         ).fetchone()
         check(
             u
-            and (training() or u["role"] != "patient")
-            and (u["role"] == "platform" or governance.permitted(c, u["tenant"])),
+            and (patient_access() or u["role"] != "patient")
+            and (
+                u["role"] == "platform"
+                or (
+                    governance.permitted(c, u["tenant"])
+                    and (not u["home_tenant"] or governance.permitted(c, u["home_tenant"]))
+                )
+            ),
             "Sign in required",
             401,
         )
@@ -111,6 +125,10 @@ app.include_router(delivery_api.routes(user))
 app.include_router(delivery_payments.routes(user))
 app.include_router(governance.routes(user))
 app.include_router(inventory.routes(user))
+app.include_router(catalogue.routes(user))
+app.include_router(finance.routes(user))
+app.include_router(organisation_admin.routes(user))
+app.include_router(partnerships.routes(user))
 
 
 class Login(BaseModel):
@@ -162,12 +180,12 @@ def login(body: Login, request: Request, response: Response):
                 )
             patient = None
         else:
-            check(training(), "Staff sign-in required", 401)
+            check(patient_access(), "Staff sign-in required", 401)
             r = c.execute(
                 """select id,reusable_demo,tenant from patients where access_hash=%s
                   and ((reusable_demo and %s) or invitation_until>now())
-                  and consent not in ('Declined','Withdrawn') for update""",
-                (digest(body.secret), training()),
+                  and consent not in ('Declined','Withdrawn') and (not reusable_demo or %s) for update""",
+                (digest(body.secret), training(), training()),
             ).fetchone()
             check(r and governance.permitted(c, r["tenant"]), "Invalid code", 401)
             patient = r["id"]
@@ -209,6 +227,7 @@ class Invite(BaseModel):
     name: str = Field(min_length=2, max_length=70)
     language: Literal["English", "Kannada"]
     pharmacy: str = Field(default="", max_length=100)
+    desk: str = Field(default="", max_length=100)
 
 
 @app.post("/api/invite")
@@ -238,10 +257,10 @@ def invite(a: Invite, u=Depends(user)):
             )
         teams = c.execute(
             """select d.pharmacy,d.desk from delivery_partners d join staff s on s.login=d.pharmacy and s.enabled
-         join staff x on x.login=d.desk and x.enabled where d.active and d.tenant=%s and (%s='' or d.pharmacy=%s)
+         join staff x on x.login=d.desk and x.enabled where d.active and d.tenant=%s and (%s='' or d.pharmacy=%s) and (%s='' or d.desk=%s)
          and (%s or exists(select 1 from partnerships k join organisations o on o.name=k.partner and o.state='approved'
              where (k.tenant,k.pharmacy,k.desk)=(d.tenant,d.pharmacy,d.desk))) for share of d""",
-            (u["tenant"], a.pharmacy, a.pharmacy, training()),
+            (u["tenant"], a.pharmacy, a.pharmacy, a.desk, a.desk, training()),
         ).fetchall()
         check(len(teams) == 1, "Choose one active pharmacy and assigned delivery desk.")
         for role, chosen in [
@@ -250,7 +269,7 @@ def invite(a: Invite, u=Depends(user)):
             ("ops", teams[0]["desk"]),
         ]:
             people = c.execute(
-                "select login from staff where tenant=%s and role=%s and enabled and (%s='' or login=%s)",
+                """select s.login from staff s join care_memberships m on m.login=s.login and m.role=s.role where m.tenant=%s and s.role=%s and s.enabled and m.active and (%s='' or s.login=%s)""",
                 (u["tenant"], role, chosen, chosen),
             ).fetchall()
             check(len(people) == 1, "Choose a valid pharmacy and check the assigned delivery desk.")
@@ -349,13 +368,14 @@ def directory(body: Directory, u=Depends(user)):
 
 
 @app.get("/api/work")
-def work(u=Depends(user), before: int = 2147483647):
-    return workspace(u, before, "")
+def work(u=Depends(user), before: int = 2147483647, offset: int = 0):
+    check(0 <= offset <= 100000, "Invalid page", 422)
+    return workspace(u, before, "", offset)
 
 
-def workspace(u, before, query):
+def workspace(u, before, query, offset=0):
     if u["role"] in ("platform", "org_admin"):
-        return dict(user=u, patients=[])
+        return dict(user=u, patients=[], virtual_finance=finance.enabled())
     with connect() as c:
         role = u["role"]
         if role == "ops":
@@ -365,11 +385,23 @@ def workspace(u, before, query):
                 join delivery_scope ds on ds.tenant=p.tenant and ds.patient=p.id
                 join parcels z on z.order_id=o.id and z.parent is null
                 where p.tenant=%s and ds.desk=%s and p.consent='Active'
-                and o.status in ('Packed','In transit','Failed','Delivered','On hold') order by o.id desc limit 100""",
-                (u["tenant"], u["login"]),
+                and o.status in ('Packed','In transit','Failed','Delivered','On hold') order by (o.status='Delivered'),o.id desc limit 100 offset %s""",
+                (u["tenant"], u["login"], offset),
             ).fetchall()
             parcels.attach(c, orders, True)
-            return dict(user=u, orders=orders, patients=[])
+            region = c.execute(
+                "select service_areas from organisations where name=%s", (u["tenant"],)
+            ).fetchone()
+            from delivery_text import AREAS
+
+            return dict(
+                user=u,
+                orders=orders,
+                patients=[],
+                virtual_finance=finance.enabled(),
+                areas=region["service_areas"] if region else list(AREAS),
+                has_more=len(orders) == 100,
+            )
         patients = c.execute(
             """select p.id,name,language,consent,messaging,reusable_demo,(%s and exists(select 1 from access_requests z where z.patient=p.id and z.resolved is null)) requested,p.version,review,note,callback,d.expires,d.recalled,exists(select 1 from orders o join items i on i.id=o.item where i.patient=p.id and o.status='Reserved') as reserved from patients p left join documents d on p.id=d.patient and p.version=d.version where p.tenant=%s and p.id<%s and (strpos(lower(p.name),lower(%s))>0 or p.id::text=%s) and (p.id=%s or (%s and exists(select 1 from assignments a where a.patient=p.id and a.login=%s))) and (%s or (consent='Active' and exists(select 1 from delivery_scope ds where ds.tenant=p.tenant and ds.patient=p.id and ds.pharmacy=%s))) order by p.id desc limit 100""",
             (
@@ -387,8 +419,9 @@ def workspace(u, before, query):
         ).fetchall()
         stock = (
             c.execute(
-                "select sku,qty,price from stock where tenant=%s order by sku",
-                (u["tenant"],),
+                """select s.sku,s.qty,s.price,m.name from stock s left join medicine_catalogue m using(tenant,sku)
+                where s.tenant=%s and coalesce(m.active,true) order by s.sku""",
+                (inventory.home(u),),
             ).fetchall()
             if role == "pharmacy"
             else []
@@ -397,7 +430,7 @@ def workspace(u, before, query):
             [
                 x["login"]
                 for x in c.execute(
-                    "select login from staff s where tenant=%s and enabled and role='pharmacy' and exists(select 1 from delivery_partners d join staff x on x.login=d.desk and x.enabled where d.tenant=s.tenant and d.pharmacy=s.login and active) order by login",
+                    "select s.login from staff s join care_memberships m on m.login=s.login and m.role=s.role where m.tenant=%s and m.active and s.enabled and s.role='pharmacy' and exists(select 1 from delivery_partners d join staff x on x.login=d.desk and x.enabled where d.tenant=m.tenant and d.pharmacy=s.login and active) order by login",
                     (u["tenant"],),
                 )
             ]
@@ -416,11 +449,38 @@ def workspace(u, before, query):
             if role == "pharmacy"
             else []
         )
+        summary = c.execute(
+            """select count(*) total,count(*) filter(where p.review='Verified') verified,
+               count(*) filter(where p.callback or d.recalled or p.review in ('Clarification','Needs upload','Expired','Rejected','Recalled')) attention,
+               count(*) filter(where exists(select 1 from orders o join items i on i.id=o.item where i.patient=p.id and o.status='Reserved')) to_pack
+               from patients p left join documents d on d.patient=p.id and d.version=p.version
+               where p.tenant=%s and (p.id=%s or exists(select 1 from assignments a where a.patient=p.id and a.login=%s))
+               and (%s<>'pharmacy' or (p.consent='Active' and exists(select 1 from delivery_scope ds where ds.patient=p.id and ds.pharmacy=%s)))""",
+            (u["tenant"], u["patient"], u["login"], role, u["login"]),
+        ).fetchone()
         return dict(
             user=u,
+            virtual_finance=finance.enabled(),
+            summary=summary,
+            pharmacy_summary=inventory.dashboard(c, u) if role == "pharmacy" else None,
+            fees={
+                key: finance.rules(c, u["tenant"])[key]
+                for key in ("delivery_paise", "platform_paise")
+            }
+            if finance.enabled()
+            else {"delivery_paise": 0, "platform_paise": 0},
             patients=patients,
             stock=stock,
             pharmacies=pharmacies,
+            delivery_teams=c.execute(
+                """select d.pharmacy,d.desk from delivery_partners d
+                   join staff p on p.login=d.pharmacy and p.enabled
+                   join staff x on x.login=d.desk and x.enabled
+                   where d.tenant=%s and d.active order by d.pharmacy,d.desk""",
+                (u["tenant"],),
+            ).fetchall()
+            if role == "clinic"
+            else [],
             holds=holds,
             delivery_review=parcels.reviews(c, u),
             differences=len(reconcile(c, u["tenant"])) if role == "pharmacy" else 0,

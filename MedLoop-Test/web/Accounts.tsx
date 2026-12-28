@@ -38,7 +38,7 @@ const pages = {
   ],
   activate: [
     "Activate your account",
-    "Use your invitation and one verification code from your operator.",
+    "Use your invitation and one privately delivered verification code.",
     "Activate account",
     "Keep your codes private",
     "Invitations expire after 15 minutes. Ask your operator for a replacement if yours has expired or was revoked. Each verification code works once.",

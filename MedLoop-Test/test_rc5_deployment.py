@@ -163,6 +163,7 @@ def test_private_schema_keeps_checkpoint_and_runtime_permissions_scoped():
                     "order_history",
                     "movements",
                     "phone_actions",
+                    "virtual_transfers",
                 }:
                     assert not connection.execute(
                         "select has_table_privilege(%s,%s,'UPDATE,DELETE') ok",
@@ -177,3 +178,13 @@ def test_private_schema_keeps_checkpoint_and_runtime_permissions_scoped():
             assert not connection.execute(
                 "select has_table_privilege('medloop_worker','medloop_private.staff','INSERT') ok"
             ).fetchone()["ok"]
+            for table in (
+                "virtual_accounts",
+                "financial_orders",
+                "app_notifications",
+                "delivery_qr",
+            ):
+                assert connection.execute(
+                    "select has_table_privilege('medloop_worker',%s,'INSERT,UPDATE') ok",
+                    ("medloop_private." + table,),
+                ).fetchone()["ok"]

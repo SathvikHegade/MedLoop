@@ -69,3 +69,14 @@ The editable React source is in web/. Use Node 24 with `npm ci` then `npm run bu
 For native tests, install Python 3.12, PostgreSQL 16 or 18 and Tesseract with English data. The Linux CI runner installs `requirements-test.lock`. Set MEDLOOP_MODE to training. Use a newly created disposable database. Only set TEST_EMPTY_DB to yes after verifying the target and the absence of tables. The tests seed fictional records and change stock. Never use a shared database. Follow the [operator guide](OPERATIONS.md) for commands and the [RC4 operations guide](docs/release-operations.md) for deployment, recovery and architecture.
 
 The optional browser_check.py walkthrough uses Playwright and Chromium with a separately seeded fresh server. Set MEDLOOP_URL to the server address including the trailing slash, and DEMO_SECRET to that instance’s staff secret. It performs a simulated delivery. The launcher tests use mocked Docker commands.
+
+
+## Connected application installation
+
+For a new local installation with no saved `.env`, run `python setup_local.py start-empty`. This applies migrations and starts the application without sample business records. Create the initial platform administrator in a private interactive terminal with `docker compose exec api python bootstrap.py platform`. Store its one-use sign-in codes privately. Subsequent users register their organisations and receive independently approved access through the browser. No legal-document upload is required in the new registration flow.
+
+Existing sample-installation settings and data are preserved. `start-empty` refuses to convert them silently. Continue using `python setup_local.py start` for that installation. Do not delete `.env` or database volumes to switch modes.
+
+Organisation owners manage profiles, staff, pharmacy partnerships, fees and virtual funding through their workspace. Pharmacies add medicines and batches in Inventory. Patients confirm orders and pay with persistent virtual funds. Delivery staff accept assigned deliveries and update dispatch and handover. Earnings, refunds, receipts and notification history are stored in PostgreSQL. The payment and delivery charges come from the organisation's saved policy. Real money movement remains outside this application scope.
+
+The notification centre supports unread filters and read/unread management. Pharmacy overview figures come from stock, batch and assigned-order queries. A new order's financial terms remain fixed after confirmation. For restricted staging, explicit patient invitations require `PATIENT_ACCESS=invitation`; the production startup lock remains in effect. External sends stay disabled until approved provider access is configured.

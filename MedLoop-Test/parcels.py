@@ -6,18 +6,18 @@ from typing import Literal
 from pydantic import AwareDatetime, Field, model_validator
 
 from delivery_contacts import CHANNELS, Strict, contact, require, scope
-from delivery_text import AREAS, MOVING
+from delivery_text import MOVING
 
 
 class Observation(Strict):
-    area: str
+    area: str = Field(min_length=2, max_length=100, pattern=r"^[^\r\n]+$")
     observed: AwareDatetime
     eta: AwareDatetime | None = None
     delayed: bool = False
 
     @model_validator(mode="after")
     def valid(self):
-        if self.area not in AREAS or (self.eta and self.eta <= self.observed):
+        if self.eta and self.eta <= self.observed:
             raise ValueError("Invalid report")
         return self
 
@@ -170,17 +170,50 @@ def publish(c, r, order, kind, state, report=None, external=None, delivered=0):
     enqueue(c, z, event_id, team)
 
 
+def accept_delivery(c, tenant, order, desk):
+    from governance import audit
+    import finance
+
+    require(
+        c.execute(
+            """select 1 from orders o join items i on i.id=o.item join patients p on p.id=i.patient
+           join delivery_scope ds on ds.patient=p.id and ds.tenant=p.tenant
+           where o.id=%s and p.tenant=%s and ds.desk=%s and p.consent='Active'
+           and o.status='Packed' for update of o""",
+            (order, tenant, desk),
+        ).fetchone(),
+        "This packed delivery is not assigned to you.",
+        404,
+    )
+    created = c.execute(
+        "insert into delivery_acceptances(order_id,tenant,desk) values(%s,%s,%s) on conflict do nothing returning accepted_at",
+        (order, tenant, desk),
+    ).fetchone()
+    recorded = c.execute(
+        "select desk,accepted_at from delivery_acceptances where order_id=%s", (order,)
+    ).fetchone()
+    require(recorded["desk"] == desk, "Delivery was accepted by another operator.", 409)
+    if created:
+        audit(c, tenant, desk, "delivery accepted", order)
+        if finance.enabled():
+            finance.notify(
+                c, "delivery:" + desk, "accept:" + str(order), "Assigned delivery accepted", order
+            )
+    return recorded
+
+
 def attach(c, orders, show_carrier=False):
     if not orders:
         return
     rows = c.execute(
         """select z.order_id,z.ref,z.state,z.latest,z.area,z.seen,z.eta,z.observed_by,
         child.ref remainder,child.units outstanding,child.state remainder_state,
-        a.carrier,a.external_ref shipment,
+        a.carrier,a.external_ref shipment,d.accepted_at,
         coalesce((select json_agg(json_build_object('channel',channel,'state',state) order by channel)
         from outbox where parcel_event=z.latest),'[]') channels
         from parcels z left join parcels child on child.parent=z.ref
         left join shipment_assignments a on a.ref=z.ref
+        left join delivery_acceptances d on d.order_id=z.order_id
         where z.order_id=any(%s) and z.parent is null""",
         ([o["id"] for o in orders],),
     ).fetchall()

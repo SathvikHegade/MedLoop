@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends
 from pydantic import Field
 
+import finance
 from db import connect
 from delivery_contacts import Strict, require
 from fulfilment import payment
@@ -37,6 +38,8 @@ def public(row):
 
 def collect(c, order, delivered):
     """Record the amount once, after the handover matches the confirmed payment."""
+    if finance.collect(c, order, delivered):
+        return
     quote = active(c, order["id"]) if training() else None
     if not quote or (quote["state"] == "pending" and not quote["fresh"]):
         payment.collect(c, order, delivered)
@@ -58,7 +61,9 @@ def collect(c, order, delivered):
            values('training_upi',%s,%s,'collected',%s)""",
         (str(quote["token"]), order["id"], amount),
     )
-    c.execute("insert into receipts(order_id,collected) values(%s,%s)", (order["id"], amount // 100))
+    c.execute(
+        "insert into receipts(order_id,collected) values(%s,%s)", (order["id"], amount // 100)
+    )
     c.execute("update delivery_qr set state='applied' where token=%s", (quote["token"],))
 
 
@@ -66,7 +71,7 @@ def routes(user):
     router = APIRouter(prefix="/api/delivery-payment")
 
     def dispatch_order(c, u, ref):
-        require(training(), "Unavailable")
+        require(training() and not finance.enabled(), "Unavailable")
         require(u["role"] == "ops", "Access denied", 403)
         row = c.execute(
             """select o.*,ds.pharmacy,p.consent from orders o
@@ -84,7 +89,7 @@ def routes(user):
         with connect() as c:
             order = dispatch_order(c, u, ref)
             row = active(c, order["id"])
-            return (dict(public(row), token=row["token"]) if row else None)
+            return dict(public(row), token=row["token"]) if row else None
 
     @router.post("/order/{ref}")
     def create(ref: str, body: Quote, u=Depends(user)):
@@ -98,7 +103,9 @@ def routes(user):
             require(body.packs <= order["quantity"], "Invalid pack count.", 422)
             row = active(c, order["id"])
             if row and row["state"] == "paid":
-                require(row["packs"] == body.packs, "Payment already confirmed for this parcel.", 409)
+                require(
+                    row["packs"] == body.packs, "Payment already confirmed for this parcel.", 409
+                )
                 return dict(public(row), token=row["token"])
             if row and row["fresh"] and row["packs"] == body.packs:
                 return dict(public(row), token=row["token"])
@@ -116,7 +123,7 @@ def routes(user):
             return dict(public(row), token=row["token"])
 
     def checkout(c, token, confirm=False):
-        require(training(), "Unavailable")
+        require(training() and not finance.enabled(), "Unavailable")
         order = c.execute(
             """select o.id,o.status,p.consent,o.expiry>current_date as usable from orders o
                join delivery_qr q on q.order_id=o.id
@@ -130,8 +137,11 @@ def routes(user):
         ).fetchone()
         if confirm and row["state"] not in ("paid", "applied"):
             require(
-                row["state"] == "pending" and row["fresh"] and order["status"] == "In transit"
-                and order["consent"] == "Active" and order["usable"],
+                row["state"] == "pending"
+                and row["fresh"]
+                and order["status"] == "In transit"
+                and order["consent"] == "Active"
+                and order["usable"],
                 "This payment link is no longer available.",
                 409,
             )
@@ -150,7 +160,7 @@ def routes(user):
             return checkout(c, token, confirm=True)
 
     def pharmacy(u):
-        require(training(), "Unavailable")
+        require(training() and not finance.enabled(), "Unavailable")
         require(u["role"] == "pharmacy", "Access denied", 403)
 
     @router.get("/settlements")
@@ -183,7 +193,13 @@ def routes(user):
                 """insert into delivery_settlements
                    (order_id,pharmacy,collected_paise,courier_paise,platform_paise)
                    values(%s,%s,%s,%s,%s) on conflict do nothing""",
-                (order_id, u["login"], row["amount_paise"], body.courier_paise, body.platform_paise),
+                (
+                    order_id,
+                    u["login"],
+                    row["amount_paise"],
+                    body.courier_paise,
+                    body.platform_paise,
+                ),
             )
             saved = c.execute(
                 "select * from delivery_settlements where order_id=%s", (order_id,)
