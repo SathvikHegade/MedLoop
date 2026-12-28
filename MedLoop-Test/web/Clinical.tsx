@@ -347,8 +347,13 @@ function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
   const [direction, setDirection] = useState("add");
   const request = useRequestKey();
   const selected = stock.lots.find((x) => x.batch === batch);
+  const unbatched =
+    stock.qty - stock.lots.reduce((sum, lot) => sum + lot.available, 0);
+  const opening = reason === "opening";
   const increase =
-    reason === "receipt" || (reason === "count" && direction === "add");
+    opening ||
+    reason === "receipt" ||
+    (reason === "count" && direction === "add");
   const allowed = stock.lots.filter((x) =>
     increase
       ? !x.expired
@@ -362,7 +367,7 @@ function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
     const expiry = form.get("expiry");
     if (
       !confirm(
-        `${increase ? "Add" : "Remove"} ${Math.abs(delta)} pack(s) of ${stock.sku}, batch ${batch}, expiry ${expiry}? Low stock threshold ${minimum}.`,
+        `${opening ? "Assign existing" : increase ? "Add" : "Remove"} ${Math.abs(delta)} pack(s) of ${stock.sku}, batch ${batch}, expiry ${expiry}? Low stock threshold ${minimum}.`,
       )
     )
       return;
@@ -378,11 +383,10 @@ function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
         <PackagePlus aria-hidden="true" />
         Record stock movement
       </summary>
-      {!stock.lots.length && (
+      {unbatched > 0 && (
         <p className="problem">
-          Finish open reservations before adding the first batch. Existing
-          unbatched packs will stay on hand but will be excluded from new
-          reservations until reconciled.
+          Finish unbatched reservations, then record the {unbatched} existing
+          packs as an opening lot. This leaves the total unchanged.
         </p>
       )}
       <form onSubmit={submit}>
@@ -397,6 +401,7 @@ function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
               setDirection("add");
             }}
           >
+            {unbatched > 0 && <option value="opening">Opening lot</option>}
             <option value="receipt">Receipt</option>
             <option value="count">Stock count correction</option>
             <option value="damage">Damaged packs</option>
@@ -468,7 +473,7 @@ function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
           />
         </label>
         <label>
-          Packs to {increase ? "add" : "remove"}
+          Packs to {opening ? "assign" : increase ? "add" : "remove"}
           <input
             name="packs"
             type="number"

@@ -134,6 +134,7 @@ def test_search_consent(case):
 
 
 def test_lot_race(case):
+    rows("update stock set qty=0 where tenant=%s and sku='ML-001' returning qty", case.tenant)
     x, y = case.new(), case.new()
     ph = login(case.tenant + "pharmacy")
     b = dict(
@@ -244,3 +245,63 @@ def test_assisted_actor(case):
         if r["actor"] == actor and r["evidence"] == "in_person"
     } == {"skip", "decline_item", "confirm", "Messaging", "withdraw"}
     assert any(r["actor"] == "patient" and r["evidence"] is None for r in events)
+
+
+def test_opening_lot(case):
+    x = case.new()
+    ph = login(case.tenant + "pharmacy")
+    tick()
+    order = x.item()
+    opening = dict(
+        key=str(uuid4()),
+        sku="ML-001",
+        batch="Initial",
+        expiry=str(END),
+        delta=5,
+        minimum=1,
+        reason="opening",
+    )
+    post(ph, "inventory", opening, 409)
+    x.act("patient", "cancel", order=order)
+    post(ph, "inventory", opening, 409)
+    opening["delta"] = 6
+    post(ph, "inventory", opening)
+    post(ph, "inventory", opening)
+
+    def balance(expected):
+        stock = ph.get("/api/control/inventory").json()[0]
+        assert stock["qty"] == sum(lot["available"] for lot in stock["lots"]) == expected
+
+    balance(6)
+    post(
+        ph,
+        "inventory",
+        {**opening, "key": str(uuid4()), "batch": "New", "delta": 2, "reason": "receipt"},
+    )
+    balance(8)
+    tick()
+    order = x.item()
+    balance(7)
+    x.act("patient", "cancel", order=order)
+    balance(8)
+    post(ph, "inventory", {**opening, "key": str(uuid4()), "delta": -3, "reason": "damage"})
+    balance(5)
+
+
+def test_unassigned_stock(case):
+    ph = login(case.tenant + "pharmacy")
+    post(
+        ph,
+        "inventory",
+        dict(
+            key=str(uuid4()),
+            sku="ML-001",
+            batch="New",
+            expiry=str(END),
+            delta=1,
+            minimum=1,
+            reason="receipt",
+        ),
+        409,
+    )
+    assert case.stock() == 6

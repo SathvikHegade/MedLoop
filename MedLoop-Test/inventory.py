@@ -19,7 +19,7 @@ class StockEntry(Strict):
     expiry: date
     delta: int = Field(ge=-100000, le=100000)
     minimum: int = Field(ge=0, le=10000)
-    reason: Literal["receipt", "damage", "expiry", "count"]
+    reason: Literal["opening", "receipt", "damage", "expiry", "count"]
 
 
 class Carrier(Strict):
@@ -50,7 +50,7 @@ def adjust(c, u, b):
         require(prior["actor"] == u["login"] and prior["fingerprint"] == fingerprint, 409)
         return
     require(
-        b.delta and (b.reason == "count" or ((b.reason == "receipt") == (b.delta > 0))),
+        b.delta and (b.reason == "count" or ((b.reason in ("receipt", "opening")) == (b.delta > 0))),
         422,
         "Check the quantity and reason.",
     )
@@ -61,11 +61,22 @@ def adjust(c, u, b):
         422,
         "Check the expiry date.",
     )
-    if not c.execute("select 1 from stock_lots where tenant=%s and sku=%s", k).fetchone():
+    assigned = c.execute(
+        "select sum(available) units from stock_lots where tenant=%s and sku=%s", k
+    ).fetchone()["units"]
+    gap = head["qty"] - (assigned or 0)
+    opening = b.reason == "opening"
+    require(
+        (gap == b.delta if opening else gap == 0),
+        409,
+        "Record the exact unbatched balance as an opening lot first.",
+    )
+    if assigned is None or opening:
         require(
             not c.execute(
                 """select 1 from orders o join items i on i.id=o.item join patients p on p.id=i.patient
-         where p.tenant=%s and i.sku=%s and o.status='Reserved'""",
+         where p.tenant=%s and i.sku=%s and o.status='Reserved'
+         and not exists (select 1 from lot_reservations r where r.order_id=o.id and not r.released)""",
                 k,
             ).fetchone(),
             409,
@@ -91,10 +102,24 @@ def adjust(c, u, b):
         ).fetchone(),
         409,
     )
-    c.execute("update stock set qty=qty+%s where tenant=%s and sku=%s", (b.delta, *k))
+    if not opening:
+        c.execute("update stock set qty=qty+%s where tenant=%s and sku=%s", (b.delta, *k))
     c.execute(
         "insert into stock_thresholds values(%s,%s,%s) on conflict(tenant,sku) do update set minimum=excluded.minimum",
         (*k, b.minimum),
+    )
+
+
+def check_balance(c, tenant, sku):
+    # The caller has locked and updated the aggregate in this transaction.
+    require(
+        c.execute(
+            """select 1 from stock s where tenant=%s and sku=%s and qty=coalesce(
+            (select sum(available) from stock_lots l where (l.tenant,l.sku)=(s.tenant,s.sku)),qty)""",
+            (tenant, sku),
+        ).fetchone(),
+        409,
+        "Reconcile the opening lot before changing stock.",
     )
 
 
@@ -122,14 +147,16 @@ def reserve(c, t, sku, n, order):
         "insert into lot_reservations(order_id,tenant,sku,batch,units) values(%s,%s,%s,%s,%s)",
         (order, t, sku, lot["batch"], n),
     )
+    check_balance(c, t, sku)
 
 
-def release(c, order):
+def release(c, order, tenant, sku):
     c.execute(
         """with returned as (update lot_reservations set released=true where order_id=%s and not released returning *)
         update stock_lots l set available=available+r.units from returned r where (l.tenant,l.sku,l.batch)=(r.tenant,r.sku,r.batch)""",
         (order,),
     )
+    check_balance(c, tenant, sku)
     c.execute(
         "update payment_intents set state='cancelled' where order_id=%s and state='pending'",
         (order,),

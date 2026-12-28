@@ -114,7 +114,7 @@ def cancel(c, t, o, reason):
     c.execute(
         "update stock set qty=qty+%s where tenant=%s and sku=%s", (o["quantity"], t, o["sku"])
     )
-    inventory.release(c, o["id"])
+    inventory.release(c, o["id"], t, o["sku"])
     c.execute("update items set status='Scheduled',cycle=cycle+1 where id=%s", (o["item"],))
 
 
