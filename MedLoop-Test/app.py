@@ -403,6 +403,17 @@ def workspace(u, before, query, offset=0):
                 virtual_finance=finance.enabled(),
                 areas=region["service_areas"] if region else list(AREAS),
                 has_more=len(orders) == 100,
+                delivery_summary=c.execute(
+                    """select count(*) filter(where o.status='Packed') packed,
+                       count(*) filter(where o.status='In transit') moving,
+                       count(*) filter(where o.status='Failed') failed,
+                       count(*) filter(where o.status='Delivered') delivered,
+                       count(*) filter(where o.status='On hold') held
+                       from orders o join items i on i.id=o.item join patients p on p.id=i.patient
+                       join delivery_scope ds on ds.patient=p.id and ds.tenant=p.tenant
+                       where p.tenant=%s and ds.desk=%s and p.consent='Active'""",
+                    (u["tenant"], u["login"]),
+                ).fetchone(),
             )
         patients = c.execute(
             """select p.id,name,language,consent,messaging,reusable_demo,(%s and exists(select 1 from access_requests z where z.patient=p.id and z.resolved is null)) requested,p.version,review,note,callback,d.expires,d.recalled,exists(select 1 from orders o join items i on i.id=o.item where i.patient=p.id and o.status='Reserved') as reserved from patients p left join documents d on p.id=d.patient and p.version=d.version where p.tenant=%s and p.id<%s and (strpos(lower(p.name),lower(%s))>0 or p.id::text=%s) and (p.id=%s or (%s and exists(select 1 from assignments a where a.patient=p.id and a.login=%s))) and (%s or (consent='Active' and exists(select 1 from delivery_scope ds where ds.tenant=p.tenant and ds.patient=p.id and ds.pharmacy=%s))) order by p.id desc limit 100""",

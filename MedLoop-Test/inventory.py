@@ -31,7 +31,7 @@ class StockEntry(Strict):
     expiry: date
     delta: int = Field(ge=-100000, le=100000)
     minimum: int = Field(ge=0, le=10000)
-    reason: Literal["opening", "receipt", "damage", "expiry", "count"]
+    reason: Literal["opening", "initial", "receipt", "damage", "expiry", "count"]
 
 
 class Carrier(Strict):
@@ -125,17 +125,34 @@ def adjust(c, u, b):
         return
     require(
         b.delta
-        and (b.reason == "count" or ((b.reason in ("receipt", "opening")) == (b.delta > 0))),
+        and (
+            b.reason == "count"
+            or ((b.reason in ("receipt", "opening", "initial")) == (b.delta > 0))
+        ),
         422,
         "Check the quantity and reason.",
     )
     require(
-        (b.reason == "opening" or b.expiry > head["today"])
+        (b.reason in ("opening", "initial") or b.expiry > head["today"])
         if b.delta > 0
         else b.reason != "expiry" or b.expiry <= head["today"],
         422,
         "Check the expiry date.",
     )
+    if b.reason == "initial":
+        require(
+            head["qty"] == 0
+            and not c.execute(
+                "select 1 from lot_journal where tenant=%s and sku=%s limit 1",
+                k,
+            ).fetchone()
+            and not c.execute(
+                "select 1 from stock_lots where tenant=%s and sku=%s limit 1",
+                k,
+            ).fetchone(),
+            409,
+            "Opening inventory is already recorded. Use a receipt or stock adjustment.",
+        )
     assigned = c.execute(
         "select sum(available) units from stock_lots where tenant=%s and sku=%s", k
     ).fetchone()["units"]

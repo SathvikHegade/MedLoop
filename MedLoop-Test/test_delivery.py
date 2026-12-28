@@ -642,5 +642,8 @@ def test_delivery_acceptance_is_assigned_persistent_and_idempotent(case):
     assert len(rows("select 1 from delivery_acceptances where order_id=%s", order)) == 1
     entry = next(row for row in courier.get("/api/work").json()["orders"] if row["id"] == order)
     assert entry["parcel"]["accepted_at"]
+    counts = courier.get("/api/work").json()["delivery_summary"]
+    assert counts["packed"] == 1 and counts["delivered"] == 0
     assert cmd(courier, ref, "dispatch").is_success
+    assert courier.get("/api/work").json()["delivery_summary"]["moving"] == 1
     assert courier.post(route, json={}).status_code == 404

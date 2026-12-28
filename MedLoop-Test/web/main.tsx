@@ -856,9 +856,12 @@ function Workspace({ plan }: { plan?: string[] }) {
           {ph &&
             data.pharmacy_summary &&
             !["Virtual wallet", "Notifications"].includes(view) && (
-              <section aria-label="Pharmacy dashboard" className="panel">
+              <section
+                aria-label="Pharmacy dashboard"
+                className="panel role-overview"
+              >
                 <h2>Pharmacy overview</h2>
-                <dl className="ops-grid">
+                <dl className="overview-grid">
                   {[
                     ["Medicines", data.pharmacy_summary.products],
                     ["Available unexpired packs", data.pharmacy_summary.usable],
@@ -886,6 +889,34 @@ function Workspace({ plan }: { plan?: string[] }) {
                 <p>
                   Inventory covers your pharmacy. Order counts cover your
                   assigned workspace.
+                </p>
+              </section>
+            )}
+          {ops &&
+            ["Patients", "Dispatch"].includes(view) &&
+            data.delivery_summary && (
+              <section
+                aria-label="Delivery dashboard"
+                className="panel role-overview"
+              >
+                <h2>Assigned deliveries</h2>
+                <dl className="overview-grid">
+                  {[
+                    ["Awaiting dispatch", data.delivery_summary.packed],
+                    ["In transit", data.delivery_summary.moving],
+                    ["Failed attempts", data.delivery_summary.failed],
+                    ["Completed", data.delivery_summary.delivered],
+                    ["On hold", data.delivery_summary.held],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p>
+                  Totals cover your assigned workspace, including deliveries on
+                  later pages.
                 </p>
               </section>
             )}

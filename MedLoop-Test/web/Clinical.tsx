@@ -351,7 +351,9 @@ type Stock = {
 };
 
 function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
-  const [reason, setReason] = useState("receipt");
+  const [reason, setReason] = useState(
+    stock.qty === 0 && !stock.lots.length ? "initial" : "receipt",
+  );
   const [batch, setBatch] = useState("");
   const [direction, setDirection] = useState("add");
   const request = useRequestKey();
@@ -362,6 +364,7 @@ function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
   const increase =
     opening ||
     reason === "receipt" ||
+    reason === "initial" ||
     (reason === "count" && direction === "add");
   const allowed = stock.lots.filter((x) =>
     increase
@@ -410,7 +413,12 @@ function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
               setDirection("add");
             }}
           >
-            {unbatched > 0 && <option value="opening">Opening lot</option>}
+            {stock.qty === 0 && !stock.lots.length && (
+              <option value="initial">Opening inventory</option>
+            )}
+            {unbatched > 0 && (
+              <option value="opening">Reconcile existing opening lot</option>
+            )}
             <option value="receipt">Receipt</option>
             <option value="count">Stock count correction</option>
             <option value="damage">Damaged packs</option>

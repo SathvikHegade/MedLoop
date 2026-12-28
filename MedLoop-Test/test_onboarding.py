@@ -162,10 +162,19 @@ def test_dynamic_catalogue_and_versioned_price(empty_install, monkeypatch):
         expiry=str(date.today() + timedelta(days=100)),
         delta=5,
         minimum=1,
-        reason="receipt",
+        reason="initial",
     )
     assert pharmacist.post("/api/control/inventory", json=stock).is_success
     assert pharmacist.get("/api/control/inventory").json()[0]["qty"] == 5
+    assert (
+        pharmacist.post(
+            "/api/control/inventory",
+            json={**stock, "key": str(uuid4()), "batch": "OTHER42", "delta": 1},
+        ).status_code
+        == 409
+    )
+    assert pharmacist.post("/api/control/inventory", json=stock).is_success
+
     assert len(pharmacist.get("/api/control/inventory?q=MED").json()) == 1
     assert pharmacist.get("/api/control/inventory?q=no-match").json() == []
     assert pharmacist.get("/api/control/inventory?offset=100").json() == []

@@ -328,6 +328,83 @@ def run():
                     "+10 packs"
                 )
                 print("PASS medicine, batch receipt and persistent movement history", flush=True)
+                if "--new-controls" in sys.argv:
+                    phase = "new communication and notification controls"
+                    owner_page = page()
+                    sign_in(owner_page, owners[0][1], owners[0][2])
+                    tab(owner_page, "Communication settings")
+                    fill(
+                        owner_page,
+                        dict(account_sid="AC" + "0" * 32, messaging_service="MG" + "0" * 32),
+                    )
+                    owner_page.get_by_role(
+                        "button", name="Add template mapping", exact=True
+                    ).click()
+                    owner_page.get_by_label("Content SID").fill("HX" + "0" * 32)
+                    owner_page.get_by_role(
+                        "button", name="Save communication settings", exact=True
+                    ).click()
+                    expect(owner_page.get_by_role("status")).to_contain_text("settings saved")
+                    assert (
+                        get(clinic_owner, "organisation/communications")["templates"][0][
+                            "content_sid"
+                        ]
+                        == "HX" + "0" * 32
+                    )
+                    for width in (1280, 768, 390):
+                        owner_page.set_viewport_size(dict(width=width, height=920))
+                        assert owner_page.evaluate(
+                            "document.documentElement.scrollWidth <= innerWidth"
+                        ), "Communication settings overflow"
+                    owner_page.screenshot(
+                        path=str(
+                            Path(tempfile.gettempdir())
+                            / "MedLoop-communication-settings-mobile.png"
+                        ),
+                        full_page=True,
+                    )
+                    tab(owner_page, "Notifications")
+                    owner_page.get_by_role("button", name="Mark as read", exact=True).first.click()
+                    owner_page.get_by_role(
+                        "button", name="Mark as unread", exact=True
+                    ).first.click()
+                    owner_page.get_by_label("Unread only").check()
+                    expect(
+                        owner_page.get_by_role("button", name="Mark as read", exact=True).first
+                    ).to_be_visible()
+                    expect(
+                        courier.locator('section[aria-label="Delivery dashboard"]')
+                    ).to_contain_text("Awaiting dispatch")
+                    expect(
+                        pharmacy.locator('section[aria-label="Pharmacy dashboard"]')
+                    ).to_contain_text("10")
+                    workspace_box = (
+                        pharmacy.locator("#navigation label")
+                        .filter(has_text="Workspace")
+                        .bounding_box()
+                    )
+                    signout_box = pharmacy.get_by_role(
+                        "button", name="Sign out", exact=True
+                    ).bounding_box()
+                    assert workspace_box and signout_box
+                    assert (
+                        workspace_box["x"] + workspace_box["width"] <= signout_box["x"]
+                        or workspace_box["y"] + workspace_box["height"] <= signout_box["y"]
+                        or signout_box["y"] + signout_box["height"] <= workspace_box["y"]
+                    ), "Workspace overlaps sign-out"
+                    pharmacy.screenshot(
+                        path=str(
+                            Path(tempfile.gettempdir()) / "MedLoop-opening-inventory-desktop.png"
+                        ),
+                        full_page=True,
+                    )
+                    assert not errors, "Browser runtime errors occurred"
+                    print(
+                        "PASS new opening inventory, communication settings, notification toggles and delivery totals; desktop/tablet/mobile settings fit",
+                        flush=True,
+                    )
+                    browser.close()
+                    return
 
                 phase = "clinic patient onboarding and consent"
                 clinic.get_by_role("button", name="Refresh", exact=True).click()
