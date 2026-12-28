@@ -52,6 +52,7 @@ with sync_playwright() as a:
     p.get_by_text("Welcome back").wait_for(timeout=4000)
     p.get_by_text("Need help signing in?").click()
     p.get_by_role("link", name="Open the patient simulator").click()
+    p.get_by_role("heading", name="Patient simulator").wait_for()
     p.fill("[name=secret]", os.environ["DEMO_SECRET"] + "0")
     p.get_by_text("Sign in", exact=True).click()
     p.get_by_text("Confirm ₹120").wait_for(timeout=4000)

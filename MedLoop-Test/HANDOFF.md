@@ -144,3 +144,5 @@ State: RC4 local hardening reports remain historical; current release gate remai
 - Phase 1 / Enforce versioned staff parcel commands and hold pharmacy returns. Local focused tests passed.
 
 - Legacy stock follow-up. Withdrawals and expiry can release lot-backed holds without correcting an existing discrepancy. Added two PostgreSQL regression cases. Local simulation passed, database verification pending.
+
+- Browser follow-up. Wait for the patient simulator heading before entering the code. Simulated form ordering passed. Full CI browser sequence pending.
