@@ -50,8 +50,8 @@ def check(
         raise HTTPException(code, msg)
 
 
-def event(c, p, who, action):
-    c.execute("insert into events(patient,actor,action) values(%s,%s,%s)", (p, who, action))
+def event(c, p, who, action, evidence=None):
+    c.execute("insert into events(patient,actor,action,evidence) values(%s,%s,%s,%s)", (p, who, action, evidence))
 
 
 def notify(c, p, body):
@@ -125,7 +125,7 @@ def suppress(c, params):
     )
 
 
-def change(c, u, p, a, document=None, *, report=None, external=None):
+def change(c, u, p, a, document=None, *, report=None, external=None, assisted_evidence=None):
     r = lock(c, u, p)
     v, t, role, op = r["version"], u["tenant"], u["role"], a.op
     check(
@@ -138,6 +138,11 @@ def change(c, u, p, a, document=None, *, report=None, external=None):
     def allow(*roles):
         check(role in roles, "Access denied", 403)
 
+    who = "patient" if role == "patient" and not assisted_evidence else u["login"]
+
+    def record(action):
+        event(c, p, who, action, assisted_evidence)
+
     if op in ("consent", "decline"):
         allow("patient")
         check(r["consent"] == "Pending")
@@ -148,10 +153,10 @@ def change(c, u, p, a, document=None, *, report=None, external=None):
             (choice, "Needs upload" if choice == "Active" else "Closed", messaging, p),
         )
         c.execute(
-            "insert into consent_log(patient,actor,notice,choice,messaging) values(%s,'patient',2,%s,%s)",
-            (p, choice, messaging),
+            "insert into consent_log(patient,actor,evidence,notice,choice,messaging) values(%s,%s,%s,2,%s,%s)",
+            (p, who, assisted_evidence, choice, messaging),
         )
-        event(c, p, "patient", f"{choice} • notice v2 • messaging {messaging}")
+        record(f"{choice} • notice v2 • messaging {messaging}")
         return
     if op == "privacy_done":
         allow("clinic")
@@ -161,29 +166,29 @@ def change(c, u, p, a, document=None, *, report=None, external=None):
                 (p, a.item),
             ).fetchone()
         )
-        event(c, p, u["login"], "Privacy request reviewed")
+        record("Privacy request reviewed")
         return
     check(r["consent"] == "Active")
     if op == "privacy":
         allow("patient")
         check(a.text in ("correction", "deletion"))
         c.execute("insert into access_requests(patient,kind) values(%s,%s)", (p, a.text))
-        event(c, p, "patient", "Requested " + a.text)
+        record("Requested " + a.text)
         return
     if op == "messaging":
         allow("patient")
         c.execute("update patients set messaging=%s where id=%s", (a.messaging, p))
         c.execute(
-            "insert into consent_log(patient,actor,notice,choice,messaging) values(%s,'patient',2,'Active',%s)",
-            (p, a.messaging),
+            "insert into consent_log(patient,actor,evidence,notice,choice,messaging) values(%s,%s,%s,2,'Active',%s)",
+            (p, who, assisted_evidence, a.messaging),
         )
         if not a.messaging:
             suppress(c, (p,))
-            delivery_contacts.stop(c, p, "patient")
-        event(c, p, "patient", f"Messaging {a.messaging}")
+            delivery_contacts.stop(c, p, who)
+        record(f"Messaging {a.messaging}")
         return
     if op not in ("confirm", "report"):
-        event(c, p, u["login"], f"{op} • v{v} • ref {a.order or a.item or p}")
+        record(f"{op} • v{v} • ref {a.order or a.item or p}")
     if op in ("withdraw", "upload", "recall"):
         if op == "recall":
             check(a.text.strip(), "Provide a recall reason")
@@ -200,15 +205,15 @@ def change(c, u, p, a, document=None, *, report=None, external=None):
                     "update orders set status='On hold',reason=%s,owner='Pharmacy',next_step='Stop handover and reconcile returned goods' where id=%s",
                     (op, o["id"]),
                 )
-                event(c, p, u["login"], f"Hold #{o['id']} • {op}")
+                record(f"Hold #{o['id']} • {op}")
                 parcels.hold(c, o["id"])
         c.execute("update items set status='Closed' where patient=%s", (p,))
         suppress(c, (p,))
         if op == "withdraw":
-            delivery_contacts.stop(c, p, "withdrawal")
+            delivery_contacts.stop(c, p, who)
             c.execute(
-                "insert into consent_log(patient,actor,notice,choice,messaging) values(%s,'patient',2,'Withdrawn',false)",
-                (p,),
+                "insert into consent_log(patient,actor,evidence,notice,choice,messaging) values(%s,%s,%s,2,'Withdrawn',false)",
+                (p, who, assisted_evidence),
             )
             c.execute(
                 "update patients set consent='Withdrawn',review='Closed',callback=false,messaging=false where id=%s",
@@ -349,7 +354,7 @@ def change(c, u, p, a, document=None, *, report=None, external=None):
             )
             movement(c, t, {**order, "sku": i["sku"]}, "Reserved", -n)
             notices.queue(c, p, "confirmed")
-            event(c, p, "patient", f"confirm • v{v} • order {order['id']}")
+            record(f"confirm • v{v} • order {order['id']}")
             return order["id"]
         c.execute(
             "update items set status=%s,cycle=cycle+1,remind_after=%s where id=%s",

@@ -186,11 +186,12 @@ def routes(user):
                 )
             change(
                 c,
-                dict(tenant=u["tenant"], role="patient", login="patient", patient=patient),
+                dict(tenant=u["tenant"], role="patient", login=u["login"], patient=patient),
                 patient,
                 Action(
                     op=b.op, version=b.version, item=b.item, cycle=b.cycle, messaging=b.messaging
                 ),
+                assisted_evidence=b.evidence,
             )
             audit(c, u["tenant"], u["login"], "assisted " + b.op, b.key)
             return True

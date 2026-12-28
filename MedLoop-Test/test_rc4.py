@@ -125,6 +125,11 @@ def test_search_consent(case):
     post(clinic, path, {**choice, "op": "withdraw"}, 409)
     post(clinic, path, {**choice, "op": "withdraw", "key": str(uuid4())})
     assert len(rows("select * from phone_actions where patient=%s", p)) == 2
+    for table in ("events", "consent_log"):
+        entries = rows(f"select * from {table} where patient=%s", p)
+        entries = [r for r in entries if r.get("action") != "Invitation created"]
+        assert len(entries) == 2
+        assert all(r["actor"] == case.tenant + "clinic" and r["evidence"] == "in_person" for r in entries)
     assert rows("select consent from patients where id=%s", p)[0]["consent"] == "Withdrawn"
 
 
@@ -201,3 +206,41 @@ def test_custody_and_payment(case):
     with pytest.raises(psycopg.errors.RaiseException):
         with connect() as c:
             c.execute("delete from order_history where order_id=%s", (o,))
+
+
+def test_assisted_actor(case):
+    x = case.new((2, 2, 2))
+    tick()
+    actor = case.tenant + "clinic"
+    clinic = login(actor)
+    for op, item in zip(("skip", "decline_item", "confirm"), x.items()):
+        post(
+            clinic,
+            f"assisted/{x.p}",
+            dict(
+                key=str(uuid4()),
+                op=op,
+                confirmed=True,
+                evidence="in_person",
+                version=1,
+                item=item["id"],
+                cycle=item["cycle"],
+            ),
+        )
+    for op in ("messaging", "withdraw"):
+        post(
+            clinic,
+            f"assisted/{x.p}",
+            dict(key=str(uuid4()), op=op, confirmed=True, evidence="in_person", version=1),
+        )
+    log = rows("select * from consent_log where patient=%s", x.p)
+    assert len(log) == 3
+    assert sorted(r["actor"] for r in log) == sorted(["patient", actor, actor])
+    assert all(r["evidence"] == ("in_person" if r["actor"] == actor else None) for r in log)
+    events = rows("select * from events where patient=%s", x.p)
+    assert {
+        r["action"].split()[0]
+        for r in events
+        if r["actor"] == actor and r["evidence"] == "in_person"
+    } == {"skip", "decline_item", "confirm", "Messaging", "withdraw"}
+    assert any(r["actor"] == "patient" and r["evidence"] is None for r in events)
