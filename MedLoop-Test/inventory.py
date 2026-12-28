@@ -156,7 +156,7 @@ def release(c, order, tenant, sku):
         update stock_lots l set available=available+r.units from returned r where (l.tenant,l.sku,l.batch)=(r.tenant,r.sku,r.batch)""",
         (order,),
     )
-    check_balance(c, tenant, sku)
+    # Returning a hold preserves any legacy gap. Never block consent withdrawal on it.
     c.execute(
         "update payment_intents set state='cancelled' where order_id=%s and state='pending'",
         (order,),

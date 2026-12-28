@@ -305,3 +305,41 @@ def test_unassigned_stock(case):
         409,
     )
     assert case.stock() == 6
+
+
+@pytest.mark.parametrize("operation", ["withdraw", "expire"])
+def test_legacy_release(case, operation):
+    x = case.new()
+    tick()
+    ph = login(case.tenant + "pharmacy")
+    opening = dict(
+        key=str(uuid4()),
+        sku="ML-001",
+        batch="Initial",
+        expiry=str(END),
+        delta=6,
+        minimum=1,
+        reason="opening",
+    )
+    post(ph, "inventory", opening)
+    order = x.item()
+    # Model an upgraded database with two unbatched packs and a lot-backed hold.
+    rows("update stock set qty=qty+2 where tenant=%s and sku='ML-001' returning qty", case.tenant)
+
+    def assert_balance(expected):
+        stock = ph.get("/api/control/inventory").json()[0]
+        assert stock["qty"] == expected
+        assert expected - sum(lot["available"] for lot in stock["lots"]) == 2
+
+    assert_balance(7)
+    if operation == "withdraw":
+        x.act("patient", "withdraw")
+        assert rows("select consent from patients where id=%s", x.p)[0]["consent"] == "Withdrawn"
+        status = "Cancelled"
+    else:
+        rows("update orders set deadline=now()-interval '1 minute' where id=%s returning id", order)
+        tick()
+        status = "Expired"
+    assert rows("select status from orders where id=%s", order)[0]["status"] == status
+    assert rows("select released from lot_reservations where order_id=%s", order)[0]["released"]
+    assert_balance(8)
