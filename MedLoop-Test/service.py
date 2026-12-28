@@ -411,13 +411,14 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
         check(status == "In transit" and report and o["expiry"] > today)
         parcels.publish(c, r, o, "move", status, report, external)
         return
-    if op == "cancel_parcel":
+    returned = op == "fail" and a.text == "returned"
+    if op == "cancel_parcel" or returned:
         allow("ops")
-        check(status in ("Packed", "Failed", "In transit"))
+        check(status == "In transit" if returned else status in ("Packed", "Failed", "In transit"))
         c.execute(
-            """update orders set status='On hold',reason='Delivery cancelled',
+            """update orders set status='On hold',reason=%s,
           owner='Pharmacy',next_step='Reconcile returned packs' where id=%s""",
-            (o["id"],),
+            ("Returned to pharmacy" if returned else "Delivery cancelled", o["id"]),
         )
         c.execute("update items set status='On hold' where id=%s", (o["item"],))
         parcels.publish(c, r, o, "cancel", "Cancelled", external=external)

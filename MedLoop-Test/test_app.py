@@ -87,9 +87,21 @@ def test_full_cycle():
     act(user, p, "pack", 403, order=oid)
     act(ph, p, "pack", order=oid, text="ABC", expiry=future)
     ops = client("ops")
-    for op in ("dispatch", "fail", "retry", "deliver"):
-        act(ops, p, op, order=oid, text="No answer" if op == "fail" else "")
-    act(ops, p, "deliver", 409, order=oid)
+    act(ops, p, "dispatch", 403, order=oid)
+    for op, code in (
+        ("dispatch", 200),
+        ("fail", 200),
+        ("retry", 200),
+        ("deliver", 200),
+        ("deliver", 409),
+    ):
+        orders = ops.get("/api/work").json()["orders"]
+        parcel = next(o["parcel"] for o in orders if o["id"] == oid)
+        body = dict(action=op, expected=parcel["latest"])
+        if op == "fail":
+            body["reason"] = "unavailable"
+        response = ops.post("/api/parcel/dispatch/" + parcel["ref"], json=body)
+        assert response.status_code == code
     after = details(user, p)["items"]
     assert (
         date.fromisoformat(after[0]["depletion"]) - date.fromisoformat(d["items"][0]["depletion"])

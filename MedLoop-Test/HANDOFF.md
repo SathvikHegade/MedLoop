@@ -140,3 +140,5 @@ State: RC4 local hardening reports remain historical; current release gate remai
 - Phase 1 / Attribute assisted consent and events to the clinician and record evidence. Local focused tests passed.
 
 - Phase 1 / Require an explicit opening lot and reconcile lot and aggregate counts. Local focused tests passed.
+
+- Phase 1 / Enforce versioned staff parcel commands and hold pharmacy returns. Local focused tests passed.

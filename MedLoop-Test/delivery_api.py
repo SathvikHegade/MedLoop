@@ -85,6 +85,8 @@ def transition(c, tenant, desk, ref, command, external=None):
                 raise HTTPException(409, "Prerequisite missing. Retry after the earlier event.")
             return "ignored"
         raise HTTPException(409, "This update is no longer available.")
+    if not external and command.action in ("fail", "partial"):
+        require(command.reason, "Select a delivery exception reason.", 422)
     action = Action(
         op=command.action,
         order=info["order_id"],

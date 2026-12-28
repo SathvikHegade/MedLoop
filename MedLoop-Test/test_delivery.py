@@ -407,13 +407,13 @@ def test_d06_terminal_and_hold(case):
     ops = signed(case.tenant + "ops")
     assert cmd(ops, ref, "dispatch", report=observation()).is_success
     seen = info(ref)["seen"]
-    assert cmd(ops, ref, "fail").is_success
+    assert cmd(ops, ref, "fail", reason="unavailable").is_success
     jobs.drain()
     assert len(messages(ref)) == 2 and "unsuccessful" in messages(ref)[0]["content"]
     assert cmd(ops, ref, "report", report=observation()).status_code == 409
     assert cmd(ops, ref, "retry").is_success
     assert info(ref)["seen"] == seen
-    assert cmd(ops, ref, "partial").is_success
+    assert cmd(ops, ref, "partial", reason="returned").is_success
     jobs.drain()
     assert "Partial delivery" in messages(ref)[-1]["content"]
     assert rows("select units,state from parcels where parent=%s", ref) == [
@@ -509,3 +509,45 @@ def test_report_before_fail(case):
     assert info(ref)["state"] == "Failed"
     assert send(fail) == "duplicate"
     assert send(payload(shipment=ref, action="deliver", sequence=1)) == "ignored"
+
+
+def test_versioned_only(case):
+    x, order, ref = packed(case)
+    ops = signed(case.tenant + "ops")
+    for op in ("dispatch", "fail", "partial", "retry", "report", "deliver", "cancel_parcel"):
+        assert (
+            ops.post(f"/api/{x.p}/action", json=dict(op=op, order=order, version=1)).status_code
+            == 403
+        )
+    path = "/api/parcel/dispatch/" + ref
+    assert ops.post(path, json=dict(action="dispatch")).status_code == 422
+    old = info(ref)["latest"]
+    assert cmd(ops, ref, "dispatch").is_success
+    assert ops.post(path, json=dict(action="deliver", expected=old)).status_code == 409
+    assert info(ref)["state"] == "In transit"
+
+
+@pytest.mark.parametrize("op", ["fail", "partial"])
+def test_exception_reason(case, op):
+    _, _, ref = packed(case, packs=2)
+    ops = signed(case.tenant + "ops")
+    assert cmd(ops, ref, "dispatch").is_success
+    assert cmd(ops, ref, op).status_code == 422
+    assert cmd(ops, ref, op, reason="other").status_code == 422
+    assert info(ref)["state"] == "In transit"
+
+
+def test_staff_return(case):
+    x, order, ref = packed(case)
+    ops = signed(case.tenant + "ops")
+    assert cmd(ops, ref, "dispatch").is_success
+    assert cmd(ops, ref, "fail", reason="returned").is_success
+    assert rows("select status, owner, reason from orders where id=%s", order) == [
+        dict(status="On hold", owner="Pharmacy", reason="Returned to pharmacy")
+    ]
+    assert cmd(ops, ref, "retry").status_code == 409
+    assert x.items()[0]["status"] == "On hold"
+    ph = signed(case.tenant + "pharmacy")
+    assert ph.post(f"/api/holds/{order}/quarantine").is_success
+    assert x.items()[0]["status"] == "Scheduled"
+    assert case.stock() == 5

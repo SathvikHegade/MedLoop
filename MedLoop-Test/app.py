@@ -311,6 +311,7 @@ def image(p: int, version: int, request: Request, u=Depends(user)):
 
 @app.post("/api/{p}/action")
 def action(p: int, a: Action, u=Depends(user)):
+    check(u["role"] != "ops", "Use the versioned parcel command.", 403)
     with connect() as c:
         return change(c, u, p, a)
 

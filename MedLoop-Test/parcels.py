@@ -25,7 +25,7 @@ class Observation(Strict):
 class Transition(Strict):
     action: Literal["dispatch", "retry", "fail", "deliver", "partial", "cancel_parcel", "report"]
     report: Observation | None = None
-    reason: Literal["unavailable", "returned", "other"] | None = None
+    reason: Literal["unavailable", "returned", "refused"] | None = None
     expected: int = Field(ge=0)
 
     @model_validator(mode="after")

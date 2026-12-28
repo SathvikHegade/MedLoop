@@ -333,10 +333,13 @@ export function Parcel({ parcel, ops, quantity, send }) {
                 </label>
                 <label>
                   Reason
-                  <select name="reason" required>
+                  <select name="reason" required defaultValue="">
+                    <option value="" disabled>
+                      Choose a reason
+                    </option>
                     <option value="unavailable">Recipient unavailable</option>
                     <option value="returned">Returned to pharmacy</option>
-                    <option value="other">Other verified exception</option>
+                    <option value="refused">Recipient refused</option>
                   </select>
                 </label>
                 <button className="light">Record exception</button>
