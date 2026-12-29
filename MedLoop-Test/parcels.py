@@ -171,8 +171,8 @@ def publish(c, r, order, kind, state, report=None, external=None, delivered=0):
 
 
 def accept_delivery(c, tenant, order, desk):
-    from governance import audit
     import finance
+    from governance import audit
 
     require(
         c.execute(

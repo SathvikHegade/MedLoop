@@ -461,8 +461,17 @@ def run():
                 prescription = Path(private) / "synthetic.png"
                 image.save(prescription)
                 clinic.locator("[name=file]").set_input_files(prescription)
-                clinic.get_by_role("button", name="Upload for review", exact=True).click()
-                expect(clinic.get_by_text("In review", exact=True).last).to_be_visible()
+                with clinic.expect_response(lambda response: "/upload?" in response.url) as upload:
+                    clinic.get_by_role("button", name="Upload for review", exact=True).click()
+                assert upload.value.ok, "Prescription upload HTTP " + str(upload.value.status)
+                try:
+                    expect(clinic.get_by_text("In review", exact=True).last).to_be_visible()
+                except AssertionError:
+                    clinic.screenshot(
+                        path=str(Path(tempfile.gettempdir()) / "MedLoop-qa-upload.png"),
+                        full_page=True,
+                    )
+                    raise
                 print("PASS patient invitation, mobile consent and prescription upload", flush=True)
 
                 phase = "human prescription review and refill offer"
@@ -529,10 +538,36 @@ def run():
                 pharmacy.get_by_role("button", name="Approve & pack", exact=True).click()
                 expect(pharmacy.get_by_text("Packed", exact=True).last).to_be_visible()
                 courier.get_by_role("button", name="Refresh", exact=True).click()
+                dashboard = courier.locator('section[aria-label="Delivery dashboard"]')
+                expect(
+                    dashboard.locator("div")
+                    .filter(has=courier.get_by_text("Awaiting dispatch", exact=True))
+                    .locator("dd")
+                ).to_have_text("1")
+                courier.get_by_role("button", name="Accept delivery", exact=True).click()
+                expect(courier.get_by_text("Delivery accepted /", exact=False)).to_be_visible()
+                courier.reload()
+                expect(courier.get_by_text("Delivery accepted /", exact=False)).to_be_visible()
+                expect(
+                    courier.get_by_role("button", name="Accept delivery", exact=True)
+                ).to_have_count(0)
                 courier.get_by_role("button", name="Dispatch", exact=True).last.click()
+                expect(
+                    dashboard.locator("div")
+                    .filter(has=courier.get_by_text("In transit", exact=True))
+                    .locator("dd")
+                ).to_have_text("1")
                 courier.get_by_role("button", name="Mark delivered", exact=True).click()
                 expect(courier.get_by_text("Delivered", exact=True).last).to_be_visible()
-                print("PASS assigned pharmacy packing and courier delivery", flush=True)
+                expect(
+                    dashboard.locator("div")
+                    .filter(has=courier.get_by_text("Completed", exact=True))
+                    .locator("dd")
+                ).to_have_text("1")
+                print(
+                    "PASS assigned pharmacy packing, persistent courier acceptance and live dashboard totals",
+                    flush=True,
+                )
 
                 phase = "role wallets, reports and restart persistence"
                 pharmacy.get_by_role("button", name="Close", exact=False).click()

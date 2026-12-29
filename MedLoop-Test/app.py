@@ -18,8 +18,8 @@ import diagnostics
 import finance
 import governance
 import inventory
-import onboarding
 import notification_settings
+import onboarding
 import organisation_admin
 import parcels
 import partnerships
