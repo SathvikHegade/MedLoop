@@ -2,16 +2,18 @@
 
 import os
 import secrets
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from psycopg.types.json import Jsonb
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 import account_delivery
 from accounts import permit
 from db import connect, digest, password
 from governance import Strict, audit, require
+
+Password = Annotated[str, StringConstraints(strip_whitespace=False, min_length=14, max_length=200)]
 
 
 class Registration(Strict):
@@ -23,17 +25,17 @@ class Registration(Strict):
     mobile: str = Field(pattern=r"^\+[1-9][0-9]{7,14}$")
     service_location: str = Field(min_length=2, max_length=100)
     login: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]{2,79}$")
-    secret: str = Field(min_length=14, max_length=200)
+    secret: Password
 
 
 class Resend(Strict):
     login: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]{2,79}$")
-    secret: str = Field(min_length=14, max_length=200)
+    secret: Password
 
 
 class Confirmation(Strict):
     token: str = Field(min_length=40, max_length=100)
-    secret: str = Field(min_length=14, max_length=200)
+    secret: Password
 
 
 def activate_owner(c, organisation):

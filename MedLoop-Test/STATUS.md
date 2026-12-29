@@ -1,6 +1,6 @@
 ## Requested local review in progress, 29 December 2026
 
-The three local implementation commits are under focused testing followed by the complete CI sequence. Existing focused checks passed. Two added regressions demonstrated incorrect virtual debits after reservation or pack expiry before the worker processed them. The payment endpoints now check expiry under the order lock. Ten affected tests passed on fresh PostgreSQL. An owner-password spacing issue and browser verification are in progress. No release-readiness claim, push or deployment has been made.
+The three local implementation commits are under focused testing followed by the complete CI sequence. Existing focused checks passed. Two added regressions demonstrated incorrect virtual debits after reservation or pack expiry before the worker processed them. The payment endpoints now check expiry under the order lock. Ten affected tests passed on fresh PostgreSQL. Owner registration, verification and resend now preserve password spaces, matching sign-in. All 20 registration/access checks passed. The focused browser controls passed. A full-journey upload failure is under diagnosis. No release-readiness claim, push or deployment has been made.
 
 ## New-control integration saved
 

@@ -63,9 +63,12 @@ def registration():
     )
 
 
-def test_empty_registration_requires_contact_and_independent_approval(empty_install):
+@pytest.mark.parametrize("owner_password", [PASSWORD, " " + PASSWORD + " "])
+def test_empty_registration_requires_contact_and_independent_approval(
+    empty_install, owner_password
+):
     visitor, inbox = empty_install
-    response = visitor.post("/api/registration", json=registration())
+    response = visitor.post("/api/registration", json={**registration(), "secret": owner_password})
     assert response.status_code == 202
     assert "codes" not in response.json()
     assert (
@@ -92,7 +95,14 @@ def test_empty_registration_requires_contact_and_independent_approval(empty_inst
         ).status_code
         == 400
     )
-    verified = visitor.post("/api/registration/verify", json=dict(token=token, secret=PASSWORD))
+    if owner_password != owner_password.strip():
+        rejected = visitor.post(
+            "/api/registration/verify", json=dict(token=token, secret=owner_password.strip())
+        )
+        assert rejected.status_code == 400
+    verified = visitor.post(
+        "/api/registration/verify", json=dict(token=token, secret=owner_password)
+    )
     assert verified.is_success
     codes = verified.json()["codes"]
     assert len(codes) == 10 and len(set(codes)) == 10
@@ -105,9 +115,10 @@ def test_empty_registration_requires_contact_and_independent_approval(empty_inst
     approval = operator.post("/api/control/decision", json=approve)
     assert approval.is_success
     assert approval.json() is True
-    assert visitor.post(
-        "/api/login", json=dict(login="clinic-owner", secret=PASSWORD, factor=codes[0])
-    ).is_success
+    signed_in = visitor.post(
+        "/api/login", json=dict(login="clinic-owner", secret=owner_password, factor=codes[0])
+    )
+    assert signed_in.status_code == 200
     workspace = visitor.get("/api/work").json()
     assert workspace["user"]["role"] == "org_admin" and workspace["patients"] == []
     assert visitor.get("/api/control/overview").is_success
@@ -116,6 +127,18 @@ def test_empty_registration_requires_contact_and_independent_approval(empty_inst
         assert c.execute("select count(*) n from stock").fetchone()["n"] == 0
         assert c.execute("select count(*) n from windows").fetchone()["n"] == 2
     assert visitor.post("/api/registration", json=registration()).status_code == 409
+
+
+def test_owner_password_fields_preserve_spaces():
+    from onboarding import Confirmation, Registration, Resend
+
+    password = " " + PASSWORD + " "
+    models = [
+        Registration(**{**registration(), "secret": password}),
+        Resend(login="clinic-owner", secret=password),
+        Confirmation(token="x" * 48, secret=password),
+    ]
+    assert all(model.secret == password for model in models)
 
 
 def test_registration_fails_honestly_without_delivery(empty_install, monkeypatch):
