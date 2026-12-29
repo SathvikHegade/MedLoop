@@ -107,6 +107,42 @@ def test_virtual_payment_and_delivery_conserve_value(case, monkeypatch):
     assert patient.post(f"/api/finance/notifications/{identifier}/read", json={}).is_success
 
 
+def test_expired_reservation_cannot_debit_wallet_before_worker_runs(case, monkeypatch):
+    x, order, patient, admin = prepare(case, monkeypatch)
+    fund(admin, x.p)
+    with connect() as c:
+        c.execute("update orders set deadline=now()-interval '1 minute' where id=%s", (order,))
+    path = f"/api/finance/orders/{order}"
+    assert patient.post(path + "/pay", json={}).status_code == 409
+    assert patient.post(path + "/method", json={"method": "cod"}).status_code == 409
+    assert patient.get("/api/finance/wallet").json()["balance_paise"] == 100000
+    assert not rows("select 1 from virtual_transfers where order_id=%s", order)
+    tick()
+    assert patient.get(path).json()["state"] == "cancelled"
+    assert_balanced()
+
+
+def test_qr_cannot_debit_after_pack_expiry_before_worker_runs(case, monkeypatch):
+    x, order, patient, admin = prepare(case, monkeypatch)
+    fund(admin, x.p)
+    path = f"/api/finance/orders/{order}"
+    assert patient.post(path + "/method", json={"method": "qr"}).is_success
+    x.act("pharmacy", "pack", order=order, text="Training", expiry=END)
+    x.act("ops", "dispatch", order=order)
+    ops = web()
+    assert ops.post("/api/login", json=dict(login=case.tenant + "ops", secret=secret)).is_success
+    token = ops.post(path + "/qr", json={}).json()["token"]
+    checkout = "/api/finance/checkout/" + token
+    with connect() as c:
+        c.execute("update orders set expiry=current_date where id=%s", (order,))
+    assert patient.post(checkout, json={}).status_code == 409
+    assert patient.get(checkout).json()["state"] == "expired"
+    assert ops.post(path + "/qr", json={}).status_code == 409
+    assert patient.get("/api/finance/wallet").json()["balance_paise"] == 100000
+    assert not rows("select 1 from virtual_transfers where order_id=%s", order)
+    assert_balanced()
+
+
 def test_virtual_cancellation_refunds_exactly_once(case, monkeypatch):
     x, order, patient, admin = prepare(case, monkeypatch)
     fund(admin, x.p)

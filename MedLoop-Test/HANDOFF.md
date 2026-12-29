@@ -1,5 +1,14 @@
 # MedLoop publication handoff
 
+## Local verification in progress, 29 December 2026
+
+The current instruction is to test commits 1bd50fa, 9ec7b51 and 8451658 on release/public-readiness, fix reproduced defects and run the complete CI sequence after focused checks. This supersedes the earlier instruction to avoid broad testing. No push, merge or deployment is authorised.
+
+The initial worktree was clean. Focused registration/access passed 18 checks, inventory passed 7, finance passed 6, courier/dashboard integration passed 2 and notifications/templates passed 2. All used separate disposable PostgreSQL databases. New regressions reproduced wallet debits for an overdue reservation and an expired pack before worker processing. Payment eligibility now checks persisted expiry, consent, review and order state under the order lock. All 10 affected finance and cross-organisation integration tests passed after the fix.
+
+Docker stopped across the interruption and removed the prior disposable database container. A new medloop-qa-1229-db container uses loopback port 64603. The original saved installation and its data were not reset or migrated. An owner-password spacing defect is under regression verification. Chromium checks and the full CI sequence remain in progress. External sending stays disabled, funds remain virtual and the production lock remains enabled.
+
+
 ## Active development checkpoint, 28 December 2026
 
 Branch `release/public-readiness`, starting checkpoint `751e5ee`. The latest instruction is `C:/Users/sathv/.codex/attachments/0b76c649-004c-4558-9b59-8d85037e3a0e/Pasted text.txt`. Implement missing features first, use focused verification and brief notes. Stop repeating broad suites, browser journeys, scans and documentation. Preserve the earlier product requirements and security gates. No push or deployment is authorised.

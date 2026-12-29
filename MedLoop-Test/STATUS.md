@@ -1,3 +1,7 @@
+## Requested local review in progress, 29 December 2026
+
+The three local implementation commits are under focused testing followed by the complete CI sequence. Existing focused checks passed. Two added regressions demonstrated incorrect virtual debits after reservation or pack expiry before the worker processed them. The payment endpoints now check expiry under the order lock. Ten affected tests passed on fresh PostgreSQL. An owner-password spacing issue and browser verification are in progress. No release-readiness claim, push or deployment has been made.
+
 ## New-control integration saved
 
 Opening inventory, delivery acceptance/totals, notification read/unread controls and saved communication mappings are implemented in the UI and PostgreSQL. Their focused API and browser checks passed. The new settings fit desktop, tablet and mobile widths. A reproduced navigation overlap was corrected. External messaging activation and public deployment remain disabled. No repeated broad suite or security scan was used for this feature pass.

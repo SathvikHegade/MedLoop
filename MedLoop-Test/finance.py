@@ -165,6 +165,23 @@ def total(row):
     return row["medicine_paise"] + row["delivery_paise"] + row["platform_paise"]
 
 
+def payable(c, order):
+    # The caller holds the order lock. The worker may not have processed expiry yet.
+    return (
+        c.execute(
+            """select 1 from orders o join items i on i.id=o.item
+               join patients p on p.id=i.patient and p.version=i.version
+               join documents d on d.patient=p.id and d.version=i.version
+               where o.id=%s and p.consent='Active' and p.review='Verified'
+               and d.expires>=current_date and (
+                   (o.status='Reserved' and o.deadline>clock_timestamp())
+                   or (o.status='In transit' and o.expiry>current_date))""",
+            (order,),
+        ).fetchone()
+        is not None
+    )
+
+
 def pay(c, row, actor):
     if row["state"] in ("paid", "settled", "partial"):
         return
@@ -504,7 +521,7 @@ def routes(user):
         with connect() as c:
             row = owned_order(c, u, order)
             require(
-                row["state"] == "unpaid" and row["status"] == "Reserved",
+                row["state"] == "unpaid" and row["status"] == "Reserved" and payable(c, order),
                 409,
                 "Payment selection is already closed.",
             )
@@ -524,6 +541,8 @@ def routes(user):
                 "This order is closed.",
             )
             require(row["method"] == "online", 409, "This order uses virtual cash on delivery.")
+            if row["state"] == "unpaid":
+                require(payable(c, order), 409, "This order is no longer payable.")
             pay(c, row, u["login"])
             return dict(state=financial_order(c, order)["state"])
 
@@ -535,7 +554,8 @@ def routes(user):
             require(
                 row["status"] == "In transit"
                 and row["state"] == "unpaid"
-                and row["method"] == "qr",
+                and row["method"] == "qr"
+                and payable(c, order),
                 409,
                 "Select internal QR payment before packing.",
             )
@@ -566,6 +586,8 @@ def routes(user):
             (token,),
         ).fetchone()
         require(row, 404, "Checkout unavailable.")
+        if row["state"] == "unpaid" and not payable(c, row["order_id"]):
+            row["fresh"] = False
         return row
 
     @router.get("/checkout/{token}")
