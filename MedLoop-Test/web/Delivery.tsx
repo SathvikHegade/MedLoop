@@ -30,7 +30,7 @@ export function Contact({ initial, patient, api }) {
         revision: contact.revision,
       });
       setContact(result);
-      form.reset();
+      if (op !== "start") form.reset();
       setMessage(
         op === "start"
           ? result.simulated
