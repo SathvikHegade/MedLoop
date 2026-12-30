@@ -53,13 +53,30 @@ export function sampleDirectory(choices: string[]) {
       note,
       reserved: i === 0 && choices.includes("confirmed"),
     })),
-    stock: [],
     orders: [],
   };
 }
 
 export function SampleDetails({ person, choices, close }) {
   const selected = person.id === 106;
+  const remaining = drugs.filter((_, i) => !choices[i]).length;
+  const verified = person.review === "Verified";
+  const steps = [
+    ["Invitation opened", "ML-" + String(person.id).padStart(4, "0"), true],
+    ["Consent recorded", "Shared with the clinic", true],
+    ["Pharmacist review", person.review, verified],
+    [
+      "Refill choices",
+      selected
+        ? remaining
+          ? remaining + " to decide"
+          : "All decided"
+        : verified
+          ? "Scheduled"
+          : "Awaiting review",
+      selected && remaining === 0,
+    ],
+  ] as const;
   return (
     <section className="panel exampleDetail">
       <button className="light exit" onClick={close}>
@@ -70,44 +87,74 @@ export function SampleDetails({ person, choices, close }) {
       <p>
         ML-{String(person.id).padStart(4, "0")} · {person.language}
       </p>
+      <ol
+        className="stepper"
+        aria-label="Refill progress for this sample record"
+      >
+        {steps.map(([label, detail, done]) => (
+          <li key={label} className={done ? "done" : ""}>
+            <strong>{label}</strong>
+            <span>{detail}</span>
+          </li>
+        ))}
+      </ol>
       <article>
         <h3>Prescription</h3>
-        <div className="tag">{person.review}</div>
+        <div
+          className={
+            "tag " +
+            (verified
+              ? "good"
+              : person.review === "In review"
+                ? "blue"
+                : "warning")
+          }
+        >
+          {person.review}
+        </div>
         <p>{person.note}</p>
       </article>
       {selected && (
         <>
           <h3>Refill schedule</h3>
-          {drugs.map((item, i) => (
-            <article key={item.name}>
-              <div className="row">
-                <strong>{item.name}</strong>
-                <span className="tag">
-                  {{
-                    confirmed: "To pack",
-                    later: "Deferred",
-                    paused: "Paused",
-                  }[choices[i]] || "Scheduled"}
-                </span>
-              </div>
-              <p>
-                {item.days} days · Estimated run-out on {item.end}
-              </p>
-              {choices[i] === "confirmed"
-                ? "Refill confirmed for this item only."
-                : choices[i] === "paused"
-                  ? "Reminders are paused for this item."
-                  : "Reminder on " +
-                    (choices[i] === "later" ? item.later : item.reminder)}
-              {choices[i] === "later" && (
-                <p className="problem" role="status">
-                  Next reminder on {item.later} is {item.daysAfterRunOut} days
-                  after estimated run-out on {item.end}. The patient may run out
-                  before the next reminder.
+          <ul className="schedule-list">
+            {drugs.map((item, i) => (
+              <li
+                key={item.name}
+                className={choices[i] === "later" ? "deferred" : ""}
+              >
+                <div className="row">
+                  <strong>{item.name}</strong>
+                  <span className="tag">
+                    {{
+                      confirmed: "To pack",
+                      later: "Deferred",
+                      paused: "Paused",
+                    }[choices[i]] || "Scheduled"}
+                  </span>
+                </div>
+                <p>
+                  {item.days} days · Estimated run-out on{" "}
+                  <strong>{item.end}</strong>
                 </p>
-              )}
-            </article>
-          ))}
+                <p className="next-reminder">
+                  {choices[i] === "confirmed"
+                    ? "Refill confirmed for this item only."
+                    : choices[i] === "paused"
+                      ? "Reminders are paused for this item."
+                      : "Reminder on " +
+                        (choices[i] === "later" ? item.later : item.reminder)}
+                </p>
+                {choices[i] === "later" && item.afterRunOut && (
+                  <p className="problem" role="status">
+                    Next reminder on {item.later} is {item.daysAfterRunOut} days
+                    after estimated run-out on {item.end}. The patient may run
+                    out before the next reminder.
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
           <a className="btn" href="#refill">
             Edit sample choices <ArrowRight />
           </a>

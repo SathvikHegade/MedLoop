@@ -1,5 +1,141 @@
 # MedLoop publication handoff
 
+## Provider and delivery completion, 30 December 2026
+
+The approved-staging messaging path is implemented: encrypted verified destinations, organization/template approval checks, SMS and WhatsApp submission, signed Twilio callbacks, STOP opt-out, and notification/delivery status handling. Worker submissions are recorded before network I/O; uncertain outcomes are held for callback/operator review rather than automatically resent. Staff can record virtual COD only after confirming the current order total, and pharmacy pickup is recorded separately from courier acceptance. No real funds are moved.
+
+Verification completed: `TEST_EMPTY_DB=yes python -m pytest -q` passed **200 tests in 217.56 seconds** on disposable PostgreSQL 16. Frontend `npm run lint`, `npm run test:web` (**5 passed**), `npm run build`, and `node tools/bundle_check.mjs` passed. `python -m ruff check .`, `python tools/check_acceptance.py` (**M01–M14 passed**) and `python tools/check_diagnostics.py --workspace` (**0 diagnostic files**) passed. The browser build reported only the existing Lucide `"use client"` bundler warnings.
+
+The messaging tests use an in-process transport; approved Twilio credentials, templates and secret files were unavailable, so no external delivery was attempted. Production deployment remains locked and unauthorized. See [messaging operations](docs/messaging.md) for staging prerequisites.
+
+## Connected design integration verification, 29 December 2026
+
+The current uncommitted UI refresh was built in connected training mode and tested against a newly seeded, isolated Compose/PostgreSQL database. The project browser walkthrough passed for all four roles, covering the public refill deferral, clinic prescription viewing, patient simulator, pharmacy packing and operations delivery. Its outdated sample-name assertions were updated from Medicine A to Metformin. The command menu, staff sign-in surface and unauthenticated `GET /api/work` response (`401`) were also verified.
+
+The staff password field now hides Edge's built-in reveal control so only MedLoop's own show/hide button appears. `npm run lint`, `npm run test:web` (5 tests) and `npm run build:training` passed, and the connected preview was rebuilt; its homepage returns HTTP 200 and unauthenticated `GET /api/work` remains HTTP 401. The browser walkthrough used installed Edge because Playwright's bundled Chromium failed to launch on this host. The end-to-end test database and its volumes were removed afterward; the separate connected preview uses synthetic training data. No backend API or storage contracts changed. No commit, push or deployment was made. See [integration evidence](acceptance/evidence/2026-12-29-design-integration.md).
+
+## Interactive frontend preview, 29 December 2026
+
+Open the local demo at `http://127.0.0.1:5175/`. Choose a sample refill, then follow **Staff preview** and open Anu Rao. The six sample records are fictional. Reloading the page clears the choices. Press Ctrl+K or Command+K to search the available actions. On a phone, open Menu to change the theme.
+
+The frontend now shares light, dark and device themes, navigation, accessible dialogs and loading states. The connected workspace includes a collapsible sidebar, directory filters, prescription upload and image zoom. Pharmacy stock totals count packs nearing expiry only once. The demo opens a single record dialog and has no connected data dependency. No API or storage contracts changed.
+
+Run `npm run dev -- --host 127.0.0.1 --port 5175 --mode demo` from MedLoop-Test to restart the demo. The standalone build for review is in the OS temporary directory under `medloop-ui/MedLoop.html`. The tracked offline file is unchanged.
+
+The production build, lint, CSS formatting and five web tests passed. Chrome checks covered 320, 390, 768, 960, 1024, 1280 and 1440 pixel widths on the landing page and sample directory. The standalone refill walkthrough made no HTTP requests. Browser tests with simulated API responses covered sign-in layout, clinic record loading and retry, image controls, stock and delivery charts, and administration navigation. These checks did not sign in to a live service or upload a real prescription. The build still reports Lucide module directive warnings. Review locally before any commit or deployment.
+
+## Full application design preview, 29 December 2026
+
+The public refill flow, staff workspace and administration-facing surfaces received a distinct sea-glass and deep-teal visual system with coral accents, clear text/status colors, responsive navigation, consistent controls and restrained surfaces. The existing React screens, routes, authentication, API behavior and local assets remain in place. The synthetic staff preview no longer mounts the organization-context selector, preventing a backend request from leaking into the standalone demo.
+
+The built Vite preview is running at `http://127.0.0.1:5175/`. Open `http://127.0.0.1:5175/#directory` for the six fictional staff records. Start it with `npm run dev -- --host 127.0.0.1 --port 5175 --mode demo` from `MedLoop-Test` if the server is no longer running.
+
+Verification passed: `npm run lint`, `npm run test:web` (5 tests), `npm run build`, `npx prettier --check web/design-refresh.css` and `git diff --check`. Browser checks covered 1440px and 390px CSS viewports, the expanding mobile menu, the refill deferral warning (next reminder 18 July, two days after the 16 July run-out estimate), and reduced-motion button transitions (`0s`). No horizontal overflow appeared. These are local UI checks, not backend-connected or production-flow verification.
+
+Desktop and mobile preview screenshots were shown inline during the session. The browser host's file screenshot operation restored its default viewport before capture, so the resulting PNGs did not represent the responsive view and were removed rather than kept as misleading evidence. No commit, push or deployment was made.
+
+## Design refinement preview, 29 December 2026
+
+The shared web theme now uses semantic brand, text, surface, border, focus and status colors; a spacing/radius scale; keyboard-scrollable safe-area-aware dialogs; logical alignment; and pending/pressed feedback. Existing concise headings, Lucide icons, local delivery image, synthetic staff records and flat content sections were retained. The public refill example now uses named sample medicines and clearly states that it is not a prescription or care recommendation.
+
+The local Vite preview is at `http://127.0.0.1:5174/`. Desktop and 390px browser checks passed without horizontal overflow, the sample deferral-risk warning appeared with the expected dates, and reduced-motion mode disables button transitions. `npm run lint`, `npm run test:web` (5 tests) and `npm run build` passed. No backend, real-data, production or hardware-keyboard workflow was exercised. Leave this change uncommitted until the owner reviews the preview.
+
+## Local verification completed, 29 December 2026
+
+The current instruction is to test commits 1bd50fa, 9ec7b51 and 8451658 on release/public-readiness, fix reproduced defects and run the complete CI sequence after focused checks. This supersedes the earlier instruction to avoid broad testing. No push, merge or deployment is authorised.
+
+The initial worktree was clean. Focused registration/access passed 18 checks, inventory passed 7, finance passed 6, courier/dashboard integration passed 2 and notifications/templates passed 2. All used separate disposable PostgreSQL databases. New regressions reproduced wallet debits for an overdue reservation and an expired pack before worker processing. Payment eligibility now checks persisted expiry, consent, review and order state under the order lock. All 10 affected finance and cross-organisation integration tests passed after the fix.
+
+Docker stopped across the interruption and removed the prior disposable database container. A new medloop-qa-1229-db container uses loopback port 64603. The original saved installation and its data were not reset or migrated. Functional fixes are committed as a9fad70 and 0fa73b9. See acceptance/evidence/2026-12-29-local-verification.md for exact commands, failed reproductions and passing reruns. Owner passwords with surrounding spaces previously registered successfully but failed sign-in. The onboarding models now preserve exact password bytes. Both the original and spaced-password API journeys pass, and all 20 registration/access checks passed. The targeted browser controls and the full empty-install journey passed, including acceptance reload, dashboard changes, balanced settlement and API/worker restart. An earlier upload UI timeout did not recur with an explicit upload-response wait. The complete Compose browser sequence also passed. Frontend CI, the recovery drill and Gitleaks passed. Two import-order defects found by CI are corrected. The complete backend suite passed all 192 tests in 315.90 seconds. The Python audit reports Pillow CVE-2026-137940 with no listed fix. The current image scan reports 1 CRITICAL and 94 HIGH findings with no listed fixed version. Its image ID is sha256:91eb8ca7d4960f40359bd6d974abdb8bb1793a5a70a0f4ee7597af6d323b0ecb. The complete CI Compose test project medloop-test-c08bc73992 on port 64605 was stopped with its volumes retained. Temporary evidence is under %TEMP%/MedLoop-qa-1229-ci/evidence. The disposable native-test PostgreSQL container remains separate on port 64603. External sending stays disabled, funds remain virtual and the production lock remains enabled. The application regression checks pass, but the overall release gates remain failed. No unresolved reproducible application defect was found after the fixes. The first browser upload timeout did not recur and its original cause remains unconfirmed.
+
+
+## Active development checkpoint, 28 December 2026
+
+Branch `release/public-readiness`, starting checkpoint `751e5ee`. The latest instruction is `C:/Users/sathv/.codex/attachments/0b76c649-004c-4558-9b59-8d85037e3a0e/Pasted text.txt`. Implement missing features first, use focused verification and brief notes. Stop repeating broad suites, browser journeys, scans and documentation. Preserve the earlier product requirements and security gates. No push or deployment is authorised.
+
+Implemented across the connected application: independent clinic/hospital/pharmacy registration and private owner verification/recovery, staff activation and roles, profiles and bilateral partnerships, medicine catalogue and batch inventory, persistent virtual funding/payment/QR/COD/settlement/refunds, receipts, notification history, financial reports and cross-organisation workspaces. A genuine empty-database browser journey completed delivery and API/worker restart before the strategy update. New explicit patient invitation access outside training is opt-in with PATIENT_ACCESS=invitation. Default non-training patient access remains closed. Production is still locked.
+
+Latest vertical features: read/unread notification controls and unread filtering for every role, organisation approval notices, pharmacy inventory/fulfilment totals and persistent courier acceptance. Migration 021 adds the immutable delivery acceptance record. Migrations 014-020 cover organisation onboarding, catalogue, virtual ledgers, QR selection, care memberships, pharmacy earnings ownership and service areas. Prior migration files and schema.sql were preserved. Only disposable databases have received these changes.
+
+Focused verification: four checks passed in 22.38 seconds for notification ownership/read state, acceptance assignment/idempotency, cross-organisation integration and restricted onboarding. TypeScript compilation passed. Earlier full integration had 183 passes. The subsequent broad run was interrupted on the owner's instruction and is not evidence of completion. The earlier CI returns workflow and recovery drill finished successfully. Do not repeat them without a relevant change.
+
+Current runtime fixtures: disposable PostgreSQL container medloop-completion-db on loopback 64603, isolated CI stack medloop-completion-ci-1228 on loopback 64604. Its private settings and screenshots are outside the repository in the OS temporary directory. The original installation and volumes were not reset. Never print settings or inbox contents.
+
+Local implementation checkpoint: 1bd50fa. Provider preparation now adds a saved organisation-owned Twilio account/service/template profile, owner-only browser settings, optimistic revision checks and a loader for the existing adapter. Migration 022 stores configuration; it never stores auth tokens or sends messages. Live contact routing, provider callbacks and live delivery remain disabled pending approved access and a separate activation milestone. Account email transport already has the managed SMTP adapter.
+
+The focused communication configuration check passed in 7.53 seconds, and the frontend compiles.
+
+Local provider-configuration checkpoint: 9ec7b51. Newly added opening inventory now records a medicine's initial stock once, with later receipts/adjustments kept separate from legacy opening-lot reconciliation. Delivery dashboards now show assigned-workspace status totals across all pages. The focused opening inventory check passed in 5.69 seconds and the delivery totals/acceptance check passed in 8.90 seconds. The focused browser check passed for new opening stock, saved communication mappings, read/unread toggles and dashboard controls. Communication settings fit desktop, tablet and mobile widths. Fixed a reproduced workspace/sign-out overlap and verified that the two controls no longer overlap. Dashboard totals now use a dedicated responsive grid. No complete patient/refill walkthrough was repeated for this final feature check.
+
+The local implementation milestones are complete for this pass. Preserve the existing source and use focused checks for future changes. External provider delivery/contact routing and live callback verification remain disabled and need approved access plus an activation implementation milestone. Do not claim these are already connected. Public release remains gated and no push/deployment has occurred. The temporary regression API/worker can be stopped without deleting its volumes. The user's original installation is unchanged. Continue only genuinely missing product functionality; do not repeat completed audits or walkthroughs. Use approved access later, keep live sends off. Continue any remaining UI-backed functionality, then one integration check at the final milestone. Keep local commits focused. Public hosting remains blocked by image findings and occupied Supabase free slots; no resource changes or repeated scans are needed now.
+
+The older sections below are historical and may describe work now completed.
+
+
+## Completion milestone in progress
+
+Working branch release/public-readiness, latest local checkpoint 751e5ee. User brief remains C:/Users/sathv/.codex/attachments/3df6e3bc-ea9a-4a6e-8164-0eff9d894f8f/Pasted text.txt. Commercial launch and real payment integration are outside scope. Only virtual money is used.
+
+New sequential migrations are 014 organisation owner/contact verification, 015 dynamic medicine catalogue, 016 persistent balanced virtual transfers and notifications, 017 explicit QR-at-delivery selection, and 018 care memberships and pharmacy stock ownership. Earlier migrations, including 013, were preserved. These new migrations have run only on disposable test databases, not the user's installation.
+
+Implemented code includes empty startup via start-empty, owner registration without document uploads, recipient-only staff sign-in factors, catalogue and prices, virtual wallets/funding/fees/payment/QR/COD/refunds/settlement, receipts, notifications, financial reports, profile editing, team reassignment, bilateral partnerships and explicit staff workspaces. These are under integration verification. The two organisations have independent accounts and pharmacy-owned stock.
+
+Verified results this turn:
+- 48 settings/proxy tests and 13 initial account-access tests.
+- 9 onboarding/launcher/organisation checks before membership work.
+- 16 account-access and onboarding checks after recipient-only factor delivery.
+- 8 finance/reliability checks before membership integration.
+- Initial membership regression had 14 failures from one ambiguous SQL role column. Qualified that column and reran finance plus RC4: 19 passed.
+- Empty-database onboarding module: 4 passed, including separate clinic/pharmacy registration, staff activation, bilateral acceptance, new medicine and lots, patient consent/upload/human review, refill, virtual debit, delivery, recipient credits and notifications without seed(). This test has since been upgraded to use the actual secure bootstrap function and check reports; rerun it.
+- TypeScript compilation passes. Browser and restart verification of the new full flow are still pending. Earlier browser checks are historical evidence.
+
+The isolated Docker container medloop-completion-db was created by this task, ID 8d2d9cf433302ae18534876096f06f52d3b6445a7df4041a2585df52151bd433, loopback port 64603, PostgreSQL 16. Its credential is an explicitly synthetic fixture supplied in tool calls, never a production secret. Disposable databases created during testing remain in it. Each new pytest invocation must use a fresh database because test_app.secret is generated once per process and seed() preserves existing accounts. Reusing a seeded database across processes produces misleading authentication failures.
+
+Exact next steps:
+1. Rerun test_onboarding.py after bootstrap/report changes. Test fresh finance+RC4 result is already 19 passes after the join fix.
+2. Add focused profile/reassignment/multiple-delivery and cross-organisation revocation/returns tests, stock history/pagination and remaining report checks.
+3. Build a training client outside the workspace, run browser workflows with separate contexts and a real process restart. Run existing CI browser scripts in order against an isolated sample stack.
+4. Complete remaining configuration/data gaps, run final full suite once stable, current image/security scan, deployment preparation and documentation.
+5. Commit verified milestones locally. Do not push or deploy. Keep STATUS.md current and distinguish implemented from verified.
+
+Known remaining work includes browser verification, real restart evidence, complete service-location configuration, report/dashboard review and pagination, advanced partnership/offboarding edge cases, current image findings, optional live messaging access, hosted capacity check and free deployment preparation. Do not describe this branch as finished or production-ready.
+
+
+## Active completion assignment
+
+The current brief is the owner's attachment at C:/Users/sathv/.codex/attachments/3df6e3bc-ea9a-4a6e-8164-0eff9d894f8f/Pasted text.txt, read in full on 28 December 2026. It supersedes live Razorpay plans. Complete the persistent application with virtual money only, dynamic empty-database onboarding, organisation administration, catalogue, delivery, notifications and accounting. Commercial launch and public deployment are outside scope pending explicit approval.
+
+Branch release/public-readiness contains the reviewed 08d6bc3 baseline and local integration checkpoint 37c4021. Architecture remains FastAPI, PostgreSQL, React/Vite, a durable worker and transactional outbox. Migration 013 is preserved. Existing seed-based tests remain regression evidence, not the required final empty-database acceptance.
+
+Phase A now adds explicit TRUSTED_PROXY_IPS validation, Uvicorn trusted-address configuration, client/account login throttles with successful-attempt reset, and specific HTTP validation feedback. Verified 48 settings/proxy tests and 13 account-access tests against disposable PostgreSQL. Existing worker-isolation and expired-opening regressions passed in the prior turn.
+
+Next milestones in order:
+1. Finish dynamic organisation onboarding without legal-document uploads, private administrator activation and staff management.
+2. Add configurable medicine catalogue and prices, inventory history and safe assignment management.
+3. Replace success-only QR rehearsal with persistent wallets, balanced transfers, configurable fees, settlement, refunds and receipts.
+4. Connect in-app notifications, dashboards and reports to stored events and finance.
+5. Run the required 27-step empty-database acceptance, existing CI browser scripts, recovery and security checks, then prepare the zero-cost deployment configuration and final report.
+
+External messaging credentials can block live transport verification only. No provider account is required for internal accounting. Real money and real outbound sending remain disabled. The deployment and regulatory gates remain in effect.
+
+
+## Public product work started on 28 December 2026
+
+The current objective is a publicly releasable product. The local release/public-readiness branch integrates reviewed commit 08d6bc3 and preserves the QR payment work. The original QR work is also retained in a Git stash. The remote review was read in full. Its advice to stop at an internship demonstration is superseded by the owner's public-product objective.
+
+Worker processing now uses a savepoint per patient, with scan rotation outside the savepoint and safe error metadata. Expired opening lots can be recorded at their actual expiry and written off. The worker and expired-stock regression tests passed. The combined run finished with 161 passes and one incompatible QR test input, corrected to include the required return reason. All 19 delivery tests passed after correcting that input. Four diagnostic tests, five frontend tests, lint, Ruff and the production build passed. Earlier browser and image scan results remain historical.
+
+Remaining release work includes trusted proxy and account throttling, independent staff authentication factors, stock and pricing setup, staff reassignment, active dispatch pagination, live payment and messaging integration, failure recovery, image security triage and a verified deployment. The QR checkout remains a local simulation. A live payment provider and pharmacy merchant onboarding are required for actual collection. The owner selected Razorpay and confirmed that the pharmacy merchant account still needs setup. Merchant activation and private credentials are an external dependency for live collection.
+
+Release evidence must distinguish code checks, provider sandbox transactions, and the deployed product. Public readiness requires the real user journeys to pass in the target environment, protected accounts, payment and refund reconciliation, operating documentation, backup restoration and the existing security gates. No numeric quality rating or production readiness has been established.
+
+
+## Local QR payment and distribution
+
+Migration 013 adds expiring checkout quotes and pharmacy distribution records. The assigned dispatch operator opens **QR payment on delivery** for an in-transit parcel. The local payer page confirms the fixed amount. Handover must match the paid quantity, and an interruption before handover reverses the simulated payment. The assigned pharmacy can record the agreed distribution once after handover. [Training steps](README.md#qr-payment-on-delivery)
+
+The Chrome walkthrough passed at desktop, tablet and mobile viewport sizes. The 13 delivery tests passed on isolated PostgreSQL, including partial handover, repeated confirmation, payout limits, failed delivery and retry. The production assets exclude the training checkout. Live provider integration and fund movement remain outside this change.
+
 ## Repository documentation
 
 The root README describes the implemented architecture, fulfilment workflow and database relationships. It links to the local walkthrough and release records. The three diagrams are based on the application source and SQL migrations. Historical publication and deployment evidence follows below.
@@ -142,3 +278,7 @@ State: RC4 local hardening reports remain historical; current release gate remai
 - Phase 1 / Require an explicit opening lot and reconcile lot and aggregate counts. Local focused tests passed.
 
 - Phase 1 / Enforce versioned staff parcel commands and hold pharmacy returns. Local focused tests passed.
+
+- Legacy stock follow-up. Withdrawals and expiry can release lot-backed holds without correcting an existing discrepancy. Added two PostgreSQL regression cases. Local simulation passed, database verification pending.
+
+- Browser follow-up. Wait for the patient simulator heading before entering the code. Simulated form ordering passed. Full CI browser sequence pending.

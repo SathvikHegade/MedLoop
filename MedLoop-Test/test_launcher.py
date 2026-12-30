@@ -88,6 +88,21 @@ class LauncherTests(unittest.TestCase):
             for k in saved:
                 self.assertEqual(op.kwargs["env"][k], saved[k])
 
+    def test_empty_start_preserves_existing_sample_installation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            saved = launch.settings(True, root)
+            original = (root / ".env").read_bytes()
+            with (
+                patch.object(launch, "ROOT", root),
+                patch.object(launch, "settings", return_value=saved),
+                patch.object(launch.subprocess, "run") as run,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "preserved"):
+                    launch.main("start-empty")
+                run.assert_not_called()
+            self.assertEqual((root / ".env").read_bytes(), original)
+
     def test_copy_only_the_selected_training_credential(self):
         with (
             patch.dict(os.environ, {"SystemRoot": "C:/Windows"}),

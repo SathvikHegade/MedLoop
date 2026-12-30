@@ -131,6 +131,61 @@ def messages(ref):
     )
 
 
+def test_training_qr_partial_and_settlement(case):
+    _, order, ref = packed(case, enabled=(), packs=2)
+    ops, pharmacy = [signed(case.tenant + role) for role in ("ops", "pharmacy")]
+    payer = signed()
+    path = "/api/delivery-payment/order/" + ref
+    assert ops.post(path, json={"packs": 1}).status_code == 409
+    assert cmd(ops, ref, "dispatch").is_success
+    assert pharmacy.post(path, json={"packs": 1}).status_code == 403
+    original = ops.post(path, json={"packs": 2}).json()
+    assert original["amount_paise"] == 24000
+    quote = ops.post(path, json={"packs": 1}).json()
+    assert quote["amount_paise"] == 12000
+    assert ops.post(path, json={"packs": 1}).json() == quote
+    checkout = "/api/delivery-payment/checkout/"
+    assert payer.post(checkout + original["token"], json={}).status_code == 409
+    assert cmd(ops, ref, "partial", reason="returned").status_code == 409
+    preview = payer.get(checkout + quote["token"]).json()
+    assert preview == dict(packs=1, amount_paise=12000, state="pending")
+    for _ in range(2):
+        assert payer.post(checkout + quote["token"], json={}).json()["state"] == "paid"
+    assert cmd(ops, ref, "deliver").status_code == 409
+    assert cmd(ops, ref, "partial", reason="returned").is_success
+    assert rows("select collected from receipts where order_id=%s", order) == [{"collected": 120}]
+    assert payer.get(checkout + quote["token"]).json()["state"] == "applied"
+    settlement = "/api/delivery-payment/settlements"
+    assert ops.get(settlement).status_code == 403
+    assert pharmacy.get(settlement).json()[0]["amount_paise"] == 12000
+    payout = settlement + "/" + str(order)
+    assert (
+        pharmacy.post(payout, json=dict(courier_paise=12001, platform_paise=0)).status_code == 422
+    )
+    for _ in range(2):
+        assert pharmacy.post(payout, json=dict(courier_paise=1500, platform_paise=500)).is_success
+    assert pharmacy.post(payout, json=dict(courier_paise=0, platform_paise=0)).status_code == 409
+    saved = pharmacy.get(settlement).json()[0]
+    assert saved["amount_paise"] - saved["courier_paise"] - saved["platform_paise"] == 10000
+
+
+def test_training_qr_refund_and_retry(case):
+    _, order, ref = packed(case, enabled=())
+    ops = signed(case.tenant + "ops")
+    payer = signed()
+    assert cmd(ops, ref, "dispatch").is_success
+    path = "/api/delivery-payment/order/" + ref
+    token = ops.post(path, json={"packs": 1}).json()["token"]
+    checkout = "/api/delivery-payment/checkout/" + token
+    assert payer.post(checkout, json={}).json()["state"] == "paid"
+    assert cmd(ops, ref, "fail", reason="unavailable").is_success
+    assert payer.get(checkout).json()["state"] == "refunded"
+    assert payer.post(checkout, json={}).status_code == 409
+    assert not rows("select 1 from receipts where order_id=%s", order)
+    assert cmd(ops, ref, "retry").is_success
+    assert ops.post(path, json={"packs": 1}).json()["token"] != token
+
+
 def states(ref):
     return {
         r["channel"]: r["state"]
@@ -489,8 +544,10 @@ def test_early_delivery_retry(case):
     _, _, ref = packed(case)
     dispatch = payload(shipment=ref, action="dispatch", sequence=1)
     delivery = payload(shipment=ref, action="deliver", sequence=2)
+
     def send(event):
         return hook(case.tenant, "courier", event)
+
     assert send(delivery).status_code == 409
     assert send(dispatch).json() == "recorded"
     assert send(delivery).json() == "recorded"
@@ -500,11 +557,15 @@ def test_early_delivery_retry(case):
 
 def test_report_before_fail(case):
     _, _, ref = packed(case)
+
     def send(event):
         return hook(case.tenant, "courier", event).json()
+
     assert send(payload(shipment=ref, action="dispatch", sequence=1)) == "recorded"
     fail = payload(shipment=ref, action="fail", sequence=2)
-    assert send(payload(shipment=ref, action="report", sequence=3, report=observation())) == "recorded"
+    assert (
+        send(payload(shipment=ref, action="report", sequence=3, report=observation())) == "recorded"
+    )
     assert send(fail) == "recorded"
     assert info(ref)["state"] == "Failed"
     assert send(fail) == "duplicate"
@@ -551,3 +612,44 @@ def test_staff_return(case):
     assert ph.post(f"/api/holds/{order}/quarantine").is_success
     assert x.items()[0]["status"] == "Scheduled"
     assert case.stock() == 5
+
+
+def test_callback_allows_bounded_host_clock_skew(case):
+    event = dict(event_id=secrets.token_hex(10), mobile=PHONE, command="STOP")
+    with connect() as c:
+        event["occurred"] = (
+            c.execute("select clock_timestamp() n").fetchone()["n"] + timedelta(milliseconds=500)
+        ).isoformat()
+    assert hook(case.tenant, "sms", event).is_success
+    with connect() as c:
+        event["occurred"] = (
+            c.execute("select clock_timestamp() n").fetchone()["n"] + timedelta(seconds=10)
+        ).isoformat()
+    event["event_id"] = secrets.token_hex(10)
+    assert hook(case.tenant, "sms", event).status_code == 422
+    assert not rows("select 1 from delivery_callbacks where event_key=%s", event["event_id"])
+
+
+def test_delivery_acceptance_is_assigned_persistent_and_idempotent(case):
+    _, order, ref = packed(case)
+    route = "/api/parcel/accept/" + ref
+    assert signed(case.tenant + "pharmacy").post(route, json={}).status_code == 403
+    assert signed("ops").post(route, json={}).status_code == 404
+    courier = signed(case.tenant + "ops")
+    first = courier.post(route, json={})
+    assert first.is_success
+    assert courier.post(route, json={}).json() == first.json()
+    assert len(rows("select 1 from delivery_acceptances where order_id=%s", order)) == 1
+    entry = next(row for row in courier.get("/api/work").json()["orders"] if row["id"] == order)
+    assert entry["parcel"]["accepted_at"]
+    pickup = "/api/parcel/pickup/" + ref
+    assert signed("ops").post(pickup, json={}).status_code == 404
+    assert signed(case.tenant + "pharmacy").post(pickup, json={}).status_code == 403
+    picked = courier.post(pickup, json={})
+    assert picked.is_success and picked.json()["picked_up_at"]
+    assert courier.post(pickup, json={}).json() == picked.json()
+    counts = courier.get("/api/work").json()["delivery_summary"]
+    assert counts["packed"] == 1 and counts["delivered"] == 0
+    assert cmd(courier, ref, "dispatch").is_success
+    assert courier.get("/api/work").json()["delivery_summary"]["moving"] == 1
+    assert courier.post(route, json={}).status_code == 404

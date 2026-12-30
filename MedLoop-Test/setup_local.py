@@ -66,7 +66,13 @@ def settings(create, root=ROOT):
         )
     if not 1024 <= int(values["MEDLOOP_PORT"]) <= 65535:
         raise RuntimeError("MEDLOOP_PORT must be between 1024 and 65535.")
-    return {key: values[key] for key in rules}
+    result = {key: values[key] for key in rules}
+    for key in ("MEDLOOP_EMPTY", "VIRTUAL_FINANCE"):
+        if key in values:
+            if values[key] not in ("0", "1"):
+                raise RuntimeError("Invalid " + key + " setting.")
+            result[key] = values[key]
+    return result
 
 
 def ready(url):
@@ -107,14 +113,27 @@ def login_menu(secret):
 
 
 def main(action):
-    if action not in ("setup", "start", "stop", "logs"):
+    if action not in ("setup", "start", "start-empty", "stop", "logs"):
         raise RuntimeError("Use setup, start, stop or logs.")
-    cfg = settings(action in ("setup", "start"))
+    had_settings = (ROOT / ".env").exists()
+    cfg = settings(action in ("setup", "start", "start-empty"))
+    if action == "start-empty" and had_settings and cfg.get("MEDLOOP_EMPTY") != "1":
+        raise RuntimeError(
+            "This folder already has saved sample-installation settings. They were preserved. "
+            "An empty installation needs its own database and settings. Do not delete or reset the existing database."
+        )
     if action == "setup":
         print("Local settings are in .env. Keep this file private.")
         return
     env = dict(os.environ)
     env.update(cfg)
+    if action == "start-empty":
+        env["MEDLOOP_EMPTY"] = "1"
+        env["VIRTUAL_FINANCE"] = "1"
+        if cfg.get("MEDLOOP_EMPTY") != "1" or cfg.get("VIRTUAL_FINANCE") != "1":
+            with (ROOT / ".env").open("a", encoding="utf8") as configuration:
+                configuration.write("\nMEDLOOP_EMPTY=1\nVIRTUAL_FINANCE=1\n")
+        cfg.update(MEDLOOP_EMPTY="1", VIRTUAL_FINANCE="1")
     cmd = [
         "docker",
         "compose",
@@ -141,10 +160,19 @@ def main(action):
     url = "http://127.0.0.1:" + cfg["MEDLOOP_PORT"] + "/"
     ready(url)
     print("MedLoop is ready at " + url)
+    if cfg.get("MEDLOOP_EMPTY") == "1":
+        print(
+            "Application installation ready. Bootstrap the platform administrator privately before registering organisations."
+        )
     print("Closing this window leaves the app running. Run Stop MedLoop to stop it.")
     if os.getenv("MEDLOOP_NO_OPEN") != "1":
         webbrowser.open(url)
-    if os.name == "nt" and sys.stdin.isatty() and os.getenv("MEDLOOP_NO_OPEN") != "1":
+    if (
+        cfg.get("MEDLOOP_EMPTY") != "1"
+        and os.name == "nt"
+        and sys.stdin.isatty()
+        and os.getenv("MEDLOOP_NO_OPEN") != "1"
+    ):
         login_menu(cfg["DEMO_SECRET"])
 
 

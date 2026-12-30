@@ -334,17 +334,6 @@ def decide(body: Decision, request: Request):
             "Membership review required. Contact the operator.",
             409,
         )
-        if role == "ops":
-            c.execute("select pg_advisory_xact_lock(hashtextextended(%s,1))", (org,))
-            require(
-                not c.execute(
-                    """select 1 from staff where role='ops' and enabled and tenant=%s
-                union all select 1 from staff_requests where organisation=%s and role='ops' and state='invited' and id<>%s""",
-                    (org, org, r["id"]),
-                ).fetchone(),
-                "This organisation already has a delivery desk.",
-                409,
-            )
         login = r["login"] or "staff-" + secrets.token_hex(8)
         invalidate(c, login)
         codes = [secrets.token_urlsafe(18) for _ in range(10)]
@@ -359,14 +348,20 @@ def decide(body: Decision, request: Request):
                 r["id"],
             ),
         )
+        if sent and not account_delivery.deliver_codes(email, login, codes):
+            invalidate(c, login)
+            c.execute(
+                "update staff_requests set state='failed',factor_hashes=null where id=%s",
+                (r["id"],),
+            )
+            sent = False
         audit(c, body.action, email, actor)
         if not sent:
             return {
                 "message": "Delivery unavailable. Restore the channel and reissue after verification."
             }
         return {
-            "message": "Invitation sent. Hand these one-use codes to the verified recipient separately. Use one to activate and one per sign-in.",
-            "codes": codes,
+            "message": "Invitation and private sign-in codes sent to the verified recipient.",
         }
 
 

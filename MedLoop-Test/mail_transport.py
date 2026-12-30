@@ -32,14 +32,30 @@ def spool():
     return folder
 
 
-def enqueue(address, kind, login, token):
+def enqueue(address, kind, login, token, codes=None):
     if not configured():
         return False
     if (
-        kind not in ("activate", "reset", "password changed")
+        kind
+        not in (
+            "activate",
+            "reset",
+            "password changed",
+            "organisation-verify",
+            "verification codes",
+        )
         or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address)
         or len(address) > 150
-        or (kind != "password changed" and not re.fullmatch(r"[\w-]{48}", token))
+        or (
+            kind not in ("password changed", "verification codes")
+            and not re.fullmatch(r"[\w-]{48}", token)
+        )
+    ):
+        return False
+    if kind == "verification codes" and (
+        not isinstance(codes, list)
+        or len(codes) != 10
+        or any(not re.fullmatch(r"[A-Za-z0-9_-]{24}", code) for code in codes)
     ):
         return False
     root = spool()
@@ -48,7 +64,14 @@ def enqueue(address, kind, login, token):
     with path.open("x", encoding="utf8") as output:
         os.chmod(path, 0o600)
         json.dump(
-            dict(address=address, kind=kind, login=login, token=token, created=time.time()),
+            dict(
+                address=address,
+                kind=kind,
+                login=login,
+                token=token,
+                codes=codes,
+                created=time.time(),
+            ),
             output,
         )
         output.flush()
@@ -59,6 +82,28 @@ def enqueue(address, kind, login, token):
 
 def eligible(message):
     with connect() as connection:
+        if message["kind"] == "verification codes":
+            return bool(
+                connection.execute(
+                    """select 1 from staff_requests r join account_grants g on g.application=r.id
+                   where r.login=%s and r.email=%s and r.state='invited' and r.factor_hashes=%s
+                   and g.purpose='activate' and g.revoked is null and g.consumed is null and g.deadline>clock_timestamp()""",
+                    (
+                        message["login"],
+                        message["address"],
+                        [digest(code) for code in message["codes"]],
+                    ),
+                ).fetchone()
+            )
+        if message["kind"] == "organisation-verify":
+            return bool(
+                connection.execute(
+                    """select 1 from organisation_owners e join organisations o on o.name=e.organisation
+                   where e.challenge_hash=%s and e.login=%s and o.contact=%s
+                   and e.verified is null and e.expires>clock_timestamp()""",
+                    (digest(message["token"]), message["login"], message["address"]),
+                ).fetchone()
+            )
         if message["token"]:
             return bool(
                 connection.execute(
@@ -86,14 +131,23 @@ def send(message):
     mail["From"] = os.environ["SMTP_FROM"]
     mail["To"] = message["address"]
     mail["Subject"] = {
+        "verification codes": "Your private MedLoop sign-in codes",
+        "organisation-verify": "Verify your MedLoop organisation contact",
         "activate": "Activate your MedLoop staff account",
         "reset": "Reset your MedLoop password",
         "password changed": "Your MedLoop password changed",
     }[message["kind"]]
-    if message["token"]:
+    if message["kind"] == "verification codes":
+        text = (
+            "Store these private one-use codes safely. Use one during activation and one for each sign-in.\n\n"
+            + "\n".join(message["codes"])
+        )
+    elif message["token"]:
         link = os.environ["PUBLIC_ORIGIN"] + "/#" + message["kind"] + "/" + message["token"]
         text = (
-            "Use this private link within 15 minutes. Your separate verification code "
+            "Use this private link within 30 minutes to verify your contact.\n\n" + link
+            if message["kind"] == "organisation-verify"
+            else "Use this private link within 15 minutes. Your separate verification code "
             "is required for activation.\n\n"
             + link
             + "\n\nIf you did not request this, contact your organisation administrator."

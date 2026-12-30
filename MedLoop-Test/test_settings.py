@@ -8,7 +8,7 @@ from settings import validate
 @pytest.fixture
 def environment(monkeypatch):
     for name in list(os.environ):
-        if name.startswith(("MEDLOOP_", "ACCOUNT_", "SMTP_", "DELIVERY_")) or name in {
+        if name.startswith(("MEDLOOP_", "ACCOUNT_", "SMTP_", "DELIVERY_", "TWILIO_", "CONTACT_KEY_")) or name in {
             "DATABASE_URL",
             "DATABASE_URL_FILE",
             "PUBLIC_ORIGIN",
@@ -129,3 +129,35 @@ def test_database_file_is_loaded(environment, tmp_path):
     environment.setenv("DATABASE_URL_FILE", str(path))
     validate()
     assert os.environ["DATABASE_URL"] == "postgresql://from-file"
+
+
+def test_proxy_trust_is_explicit(monkeypatch):
+    from settings import trusted_proxies
+
+    monkeypatch.delenv("TRUSTED_PROXY_IPS", raising=False)
+    assert trusted_proxies() == ""
+    monkeypatch.setenv("TRUSTED_PROXY_IPS", "10.0.0.0/24,127.0.0.1")
+    assert trusted_proxies() == "10.0.0.0/24,127.0.0.1"
+    monkeypatch.setenv("TRUSTED_PROXY_IPS", "*")
+    with pytest.raises(RuntimeError):
+        trusted_proxies()
+
+
+def test_forged_forwarded_address_is_ignored():
+    from fastapi import FastAPI, Request
+    from fastapi.testclient import TestClient
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    service = FastAPI()
+
+    @service.get("/")
+    def address(request: Request):
+        return {"address": request.client.host}
+
+    proxy = ProxyHeadersMiddleware(service, trusted_hosts=["10.0.0.1"])
+    for peer, expected in (("10.0.0.1", "203.0.113.8"), ("198.51.100.9", "198.51.100.9")):
+        with TestClient(proxy, client=(peer, 1234)) as client:
+            assert (
+                client.get("/", headers={"x-forwarded-for": "203.0.113.8"}).json()["address"]
+                == expected
+            )

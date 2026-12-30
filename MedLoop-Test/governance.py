@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import io
+import os
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -226,6 +227,11 @@ def routes(user):
 
     @router.post("/enrol")
     def enrol(body: Enrol, request: Request):
+        require(
+            os.getenv("RESTRICTED_DEMO", "0") != "1",
+            403,
+            "Registration is closed in this restricted demonstration.",
+        )
         require(accounts.permit(request, "organisation", maximum=5), 429, "Try again later")
         require(body.kind != "pharmacy" or body.licence, 422, "A licence is required")
         name = " ".join(body.name.split())
@@ -271,9 +277,13 @@ def routes(user):
                 return dict(
                     history=history,
                     health=metrics(c),
+                    summary=c.execute("""select (select count(*) from organisations) organisations,
+                        (select count(*) from staff where enabled) staff,
+                        (select count(*) from partnership_requests where state='active') partnerships,
+                        (select count(*) from reconciliation_tasks where resolved is null) exceptions""").fetchone(),
                     organisations=c.execute(
                         """select name,kind,contact,address,
-                  representative,registration,licence,state,revision from organisations order by lower(name) limit 25 offset %s""",
+                  representative,registration,licence,state,revision,contact_verified,legal_status from organisations order by lower(name) limit 25 offset %s""",
                         (offset,),
                     ).fetchall(),
                 )
@@ -337,15 +347,38 @@ def routes(user):
             require(
                 b.state != "approved" or b.verified,
                 422,
-                "Confirm independent registration and licence checks.",
+                "Confirm independent operational approval.",
             )
             c.execute(
                 """update organisations set revision=revision+1,state=%s,reviewed_by=%s,updated=now() where name=%s""",
                 (b.state, u["login"], b.name),
             )
+            if b.state == "approved":
+                from onboarding import activate_owner
+
+                owner = c.execute(
+                    "select verified from organisation_owners where organisation=%s", (b.name,)
+                ).fetchone()
+                require(
+                    not owner or owner["verified"],
+                    422,
+                    "The owner must verify their contact first.",
+                )
+                activate_owner(c, b.name)
             if b.state in ("suspended", "revoked", "rejected"):
                 stop_org(c, b.name)
             audit(c, b.name, u["login"], "organisation " + b.state, r["proof_hash"])
+            import finance
+
+            for owner in c.execute(
+                "select login from staff where tenant=%s and role='org_admin'", (b.name,)
+            ).fetchall():
+                finance.notify(
+                    c,
+                    "staff:" + owner["login"],
+                    "organisation:" + b.name + ":" + str(b.revision),
+                    "Organisation operational status / " + b.state,
+                )
             return True
 
     @router.post("/ticket")

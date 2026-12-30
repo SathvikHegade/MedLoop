@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
   Menu,
   X,
@@ -9,12 +9,25 @@ import {
   RotateCcw,
   Check,
   Clock3,
+  CalendarDays,
   Plus,
   Minus,
   Pause,
-  CalendarDays,
+  Sun,
+  Moon,
+  Search,
+  ShieldCheck,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { demoRefills, formatDate } from "./reminders";
+import {
+  CommandPalette,
+  type Entry,
+  useReducedMotion,
+  useReveal,
+  useTheme,
+} from "./ui";
 
 const links = [
   ["How it works", "#workflow"],
@@ -132,56 +145,261 @@ function Drawing({ n }) {
     </svg>
   );
 }
-export function Nav({ children, action, demo = false }: any) {
-  const [open, set] = useState(false),
-    trigger = useRef<HTMLButtonElement>(null);
+/* Light/Dark switch: one indicator glides between the options. */
+function ThemeSwitch({
+  choice,
+  onChange,
+}: {
+  choice: "light" | "dark" | "system";
+  onChange: (
+    value: "light" | "dark",
+    origin?: { x: number; y: number },
+  ) => void;
+}) {
+  const group = useRef<HTMLSpanElement>(null);
+  const [pill, setPill] = useState({ x: 0, w: 0 });
+  const options = [
+    ["light", "Light theme", Sun],
+    ["dark", "Dark theme", Moon],
+  ] as const;
+  const active = choice === "dark" ? 1 : 0;
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el =
+        group.current?.querySelectorAll<HTMLButtonElement>("button")[active];
+      if (el) setPill({ x: el.offsetLeft, w: el.offsetWidth });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [active]);
   return (
-    <nav
-      className="nav wrap"
-      aria-label="Main navigation"
-      onKeyDown={(e) => {
-        if (open && e.key === "Escape") {
-          set(false);
-          trigger.current?.focus();
-        }
-      }}
-      onClick={(e) => {
-        if ((e.target as Element).closest("a")) set(false);
-      }}
-    >
-      <Brand />
-      <button
-        ref={trigger}
-        className="menu light"
-        aria-controls="navigation"
-        aria-expanded={open}
-        onClick={() => set(!open)}
-      >
-        {open ? <X /> : <Menu />} Menu
-      </button>
-      <div
-        id="navigation"
-        data-open={open}
-        onClick={(e) => {
-          if ((e.target as Element).closest("button,a") && open) {
-            trigger.current?.focus();
+    <span className="switch" role="group" aria-label="Colour theme" ref={group}>
+      <span
+        className="switch-pill"
+        aria-hidden="true"
+        style={{ transform: `translateX(${pill.x}px)`, width: pill.w }}
+      />
+      {options.map(([value, label, Icon]) => (
+        <button
+          type="button"
+          key={value}
+          aria-label={label}
+          title={label}
+          aria-pressed={choice === value}
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            onChange(value, {
+              x: box.left + box.width / 2,
+              y: box.top + box.height / 2,
+            });
+          }}
+        >
+          <Icon aria-hidden="true" />
+        </button>
+      ))}
+    </span>
+  );
+}
+
+export function Nav({
+  children,
+  action,
+  demo = false,
+  palette,
+  collapsible = false,
+}: {
+  children?: React.ReactNode;
+  action?: React.ReactNode;
+  demo?: boolean;
+  palette?: Entry[];
+  collapsible?: boolean;
+}) {
+  const [open, set] = useState(false),
+    [finding, setFinding] = useState(false),
+    [compact, setCompact] = useState(false),
+    trigger = useRef<HTMLButtonElement>(null);
+  const theme = useTheme();
+  const shortcut =
+    typeof navigator !== "undefined" &&
+    /Mac|iPhone|iPad/.test(navigator.platform)
+      ? "⌘K"
+      : "Ctrl K";
+  const togglePalette = () => {
+    set(false);
+    setFinding((v) => !v);
+  };
+  useEffect(() => {
+    const toggle = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (!e.repeat && !document.querySelector("dialog[open]:not(.command)"))
+          togglePalette();
+      }
+    };
+    window.addEventListener("keydown", toggle);
+    return () => window.removeEventListener("keydown", toggle);
+  }, []);
+  const entries: Entry[] = palette ?? [
+    {
+      title: "Overview",
+      hint: "Medicine refills from clinic to doorstep",
+      href: "#home",
+      group: "MedLoop",
+    },
+    {
+      title: "How it works",
+      hint: "From prescription review to delivery",
+      href: "#workflow",
+      group: "MedLoop",
+    },
+    {
+      title: "Refill demo",
+      hint: "Try a refill with three sample medicines",
+      href: "#refill",
+      group: "MedLoop",
+    },
+    {
+      title: "Common questions",
+      hint: "Patient guide and FAQs",
+      href: "#questions",
+      group: "MedLoop",
+    },
+    {
+      title: demo ? "Staff preview" : "Staff sign in",
+      hint: demo
+        ? "Explore the sample patient directory"
+        : "Open your workspace",
+      href: demo ? "#directory" : "#staff",
+      group: "Workspace",
+    },
+    ...(!demo
+      ? [
+          {
+            title: "Request access",
+            hint: "Ask for a staff account",
+            href: "#request",
+            group: "Account",
+          },
+          {
+            title: "Register an organisation",
+            hint: "Add a clinic, pharmacy or delivery team",
+            href: "#organisation",
+            group: "Account",
+          },
+          {
+            title: "Forgot password?",
+            hint: "Request a password reset link",
+            href: "#forgot",
+            group: "Account",
+          },
+        ]
+      : []),
+  ];
+  return (
+    <>
+      <nav
+        className="nav wrap"
+        aria-label="Main navigation"
+        data-compact={compact}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) set(false);
+        }}
+        onKeyDown={(e) => {
+          if (open && e.key === "Escape") {
             set(false);
+            trigger.current?.focus();
           }
         }}
+        onClick={(e) => {
+          if ((e.target as Element).closest("a")) set(false);
+        }}
       >
-        {children ||
-          links.map(([t, u]) => (
-            <a key={u} href={u}>
-              {t}
-            </a>
-          ))}
-        {action || (
-          <a href={demo ? "#directory" : "#staff"} className="btn">
-            {demo ? "Staff preview" : "Staff sign in"} <ArrowUpRight />
-          </a>
+        <Brand />
+        {collapsible && (
+          <button
+            type="button"
+            className="rail-toggle"
+            aria-controls="navigation"
+            aria-expanded={!compact}
+            aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
+            title={compact ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={() => setCompact((value) => !value)}
+          >
+            {compact ? <PanelLeftOpen /> : <PanelLeftClose />}
+          </button>
         )}
-      </div>
-    </nav>
+        <span className="nav-tools">
+          <button
+            type="button"
+            className="light icon-button nav-find"
+            aria-label={"Jump to… " + shortcut}
+            title="Search views and actions"
+            aria-keyshortcuts="Control+K Meta+K"
+            onClick={togglePalette}
+          >
+            <Search aria-hidden="true" />
+            <span className="nav-find-label">Jump to…</span>
+            <kbd aria-hidden="true">{shortcut}</kbd>
+          </button>
+          <ThemeSwitch choice={theme.resolved} onChange={theme.spread} />
+        </span>
+        <button
+          ref={trigger}
+          className="menu light"
+          aria-label="Menu"
+          aria-controls="navigation"
+          aria-expanded={open}
+          onClick={() => set(!open)}
+        >
+          {open ? <X /> : <Menu />} <span>Menu</span>
+        </button>
+        <div
+          id="navigation"
+          data-open={open}
+          onClick={(e) => {
+            if ((e.target as Element).closest("button,a") && open) {
+              trigger.current?.focus();
+              set(false);
+            }
+          }}
+        >
+          {children ||
+            links.map(([t, u]) => (
+              <a key={u} href={u}>
+                {t}
+              </a>
+            ))}
+          {action || (
+            <a href={demo ? "#directory" : "#staff"} className="btn">
+              {demo ? "Staff preview" : "Staff sign in"} <ArrowUpRight />
+            </a>
+          )}
+        </div>
+      </nav>
+      {finding && (
+        <CommandPalette
+          onClose={() => setFinding(false)}
+          entries={[
+            ...entries,
+            {
+              title: "Switch theme",
+              hint:
+                theme.resolved === "dark" ? "Use light mode" : "Use dark mode",
+              run: () =>
+                theme.setChoice(theme.resolved === "dark" ? "light" : "dark"),
+              group: "Appearance",
+            },
+            {
+              title: "Back to top",
+              hint: "Scroll to the start of this page",
+              run: () => window.scrollTo(0, 0),
+              group: "Page",
+            },
+          ]}
+        />
+      )}
+    </>
   );
 }
 
@@ -199,12 +417,19 @@ function Refill({ plan, setPlan, demo }) {
   const response = useRef<HTMLDivElement>(null);
   const d = drugs[index];
   const choice = plan[index] || "";
+  const decided = plan.filter(Boolean).length;
+  function focusResponse() {
+    const box = response.current;
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    requestAnimationFrame(() => box.scrollIntoView({ block: "nearest" }));
+  }
   function choose(next: string) {
     setConfirming(false);
     setPlan((previous) =>
       drugs.map((_, i) => (i === index ? next : previous[i])),
     );
-    response.current?.focus({ preventScroll: true });
+    focusResponse();
   }
   function pick(next: number) {
     select(next);
@@ -214,13 +439,26 @@ function Refill({ plan, setPlan, demo }) {
     select(0);
     setConfirming(false);
     setPlan([]);
-    response.current?.focus({ preventScroll: true });
+    focusResponse();
   }
   return (
     <section id="refill" tabIndex={-1} className="refill alt">
       <div className="wrap section spread">
         <div>
-          <span className="kicker">Interactive example</span>
+          <span className="sample-progress" role="status">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <circle cx="16" cy="16" r="13" />
+              <circle
+                cx="16"
+                cy="16"
+                r="13"
+                pathLength="1"
+                strokeDasharray="1"
+                strokeDashoffset={1 - decided / drugs.length}
+              />
+            </svg>
+            Sample refill · {decided} of {drugs.length} choices made
+          </span>
           <h2>
             Three medicines.
             <br />
@@ -237,7 +475,7 @@ function Refill({ plan, setPlan, demo }) {
                 <a href="#directory">staff preview</a> to see what changes.
               </>
             ) : (
-              "This example uses fictional items. Your choices stay on this page."
+              "These examples are fictional. They do not provide medical advice. Your choices stay on this page."
             )}
           </p>
         </div>
@@ -287,7 +525,7 @@ function Refill({ plan, setPlan, demo }) {
                     <button
                       onClick={() => {
                         setConfirming(false);
-                        response.current?.focus({ preventScroll: true });
+                        focusResponse();
                       }}
                     >
                       Keep reminder
@@ -319,7 +557,7 @@ function Refill({ plan, setPlan, demo }) {
                       className="light"
                       onClick={() => {
                         setConfirming(true);
-                        response.current?.focus({ preventScroll: true });
+                        focusResponse();
                       }}
                     >
                       Remind in 7 days
@@ -383,6 +621,8 @@ function Refill({ plan, setPlan, demo }) {
   );
 }
 export function Landing({ hash, plan, setPlan, demo }) {
+  const workflow = useReveal<HTMLElement>();
+  const questions = useReveal<HTMLElement>();
   useEffect(() => {
     const el = document.getElementById(hash.slice(1));
     if (el) {
@@ -390,12 +630,53 @@ export function Landing({ hash, plan, setPlan, demo }) {
       el.scrollIntoView();
     } else window.scrollTo(0, 0);
   }, [hash]);
+  const [active, setActive] = useState("overview");
+  const [scrolled, setScrolled] = useState(false);
+  const reduceMotion = useReducedMotion();
+  useEffect(() => {
+    const sections = ["overview", "workflow", "refill", "questions"];
+    if (typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries)
+          if (entry.isIntersecting) setActive(entry.target.id);
+      },
+      { rootMargin: "-42% 0px -52% 0px" },
+    );
+    for (const id of sections) {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 520);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
   return (
     <div className="site" id="home" tabIndex={-1}>
       <a href="#overview" className="skip">
         Skip to content
       </a>
       <Nav demo={demo} />
+      <nav className="rail" aria-label="On this page">
+        {[
+          ["overview", "Overview"],
+          ["workflow", "How it works"],
+          ["refill", "Refill demo"],
+          ["questions", "Common questions"],
+        ].map(([id, label]) => (
+          <a
+            key={id}
+            href={"#" + id}
+            data-label={label}
+            aria-label={label}
+            aria-current={active === id ? "true" : undefined}
+          />
+        ))}
+      </nav>
       <main>
         <header id="overview" tabIndex={-1} className="band masthead">
           <div className="headline">
@@ -426,13 +707,28 @@ export function Landing({ hash, plan, setPlan, demo }) {
               height="2048"
               fetchPriority="high"
             />
+            <div className="photo-note">
+              <ShieldCheck aria-hidden="true" />
+              <span>A pharmacist reviews each prescription</span>
+            </div>
           </div>
         </header>
-        <section className="wrap section steps" id="workflow" tabIndex={-1}>
+        <section
+          ref={workflow.ref}
+          className="wrap section steps"
+          id="workflow"
+          tabIndex={-1}
+        >
           <h2>How it works</h2>
           <ol>
             {steps.map(([title, text], i) => (
-              <li key={title}>
+              <li
+                key={title}
+                className={workflow.shown ? "reveal-in" : undefined}
+                style={
+                  { "--reveal-delay": i * 90 + "ms" } as React.CSSProperties
+                }
+              >
                 <div className="art">
                   <Drawing n={i} />
                 </div>
@@ -446,6 +742,7 @@ export function Landing({ hash, plan, setPlan, demo }) {
         </section>
         <Refill plan={plan} setPlan={setPlan} demo={demo} />
         <section
+          ref={questions.ref}
           className="wrap section spread questions"
           id="questions"
           tabIndex={-1}
@@ -455,8 +752,15 @@ export function Landing({ hash, plan, setPlan, demo }) {
             <h2>Common questions</h2>
           </div>
           <div>
-            {faq.map(([q, a]) => (
-              <details key={q} name="patient-question">
+            {faq.map(([q, a], i) => (
+              <details
+                key={q}
+                name="patient-question"
+                className={questions.shown ? "reveal-in" : undefined}
+                style={
+                  { "--reveal-delay": i * 70 + "ms" } as React.CSSProperties
+                }
+              >
                 <summary>
                   {q}
                   <Plus aria-hidden="true" />
@@ -495,6 +799,22 @@ export function Landing({ hash, plan, setPlan, demo }) {
           Back to top <ArrowUp />
         </a>
       </footer>
+      <button
+        type="button"
+        className={"top-button" + (scrolled ? " shown" : "")}
+        aria-label="Back to top"
+        title="Back to top"
+        tabIndex={scrolled ? 0 : -1}
+        aria-hidden={!scrolled}
+        onClick={() => {
+          const target = document.getElementById("overview");
+          if (reduceMotion) window.scrollTo(0, 0);
+          else target?.scrollIntoView({ behavior: "smooth" });
+          target?.focus({ preventScroll: true });
+        }}
+      >
+        <ArrowUp aria-hidden="true" />
+      </button>
     </div>
   );
 }

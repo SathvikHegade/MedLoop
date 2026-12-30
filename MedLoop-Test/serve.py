@@ -6,6 +6,7 @@ import sys
 import uvicorn
 
 from diagnostics import configure
+from settings import trusted_proxies
 
 
 def port():
@@ -21,6 +22,8 @@ if __name__ == "__main__":
         "app:app",
         host="0.0.0.0" if "--container" in sys.argv else "127.0.0.1",
         port=port(),
+        proxy_headers=True,
+        forwarded_allow_ips=trusted_proxies(),
         access_log=False,
         log_config=None,
     )

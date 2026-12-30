@@ -1,3 +1,10 @@
+import { Communications } from "./Communications";
+import {
+  OrganisationProfile,
+  PatientAssignments,
+  ConnectedPartners,
+} from "./Organisation";
+import { FinanceAdministration, FinancialReports, Inbox } from "./Finance";
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, LogOut, RefreshCw } from "lucide-react";
 import { Nav } from "./Public";
@@ -17,6 +24,8 @@ type Organisation = {
   licence: string;
   state: string;
   revision: number;
+  contact_verified?: boolean;
+  legal_status?: string;
 };
 type Member = {
   login: string;
@@ -36,6 +45,12 @@ type Health = {
   alerts: string[];
 };
 type Overview = {
+  summary?: {
+    organisations: number;
+    staff: number;
+    partnerships: number;
+    exceptions: number;
+  };
   organisations?: Organisation[];
   health?: Health;
   members?: Member[];
@@ -136,176 +151,6 @@ function Header({
         {children}
       </div>
     </header>
-  );
-}
-
-function encodeProof(file: File) {
-  if (
-    !["image/png", "image/jpeg"].includes(file.type) ||
-    !file.size ||
-    file.size > 2000000
-  )
-    throw Error("Choose a PNG or JPEG image up to 2 MB.");
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () =>
-      reject(Error("Cannot read this file. Choose another image."));
-    reader.onload = () => resolve(String(reader.result).split(",")[1]);
-    reader.readAsDataURL(file);
-  });
-}
-
-export function Enrolment({ api }: { api: API }) {
-  const [kind, setKind] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-  const { run, busy, feedback, setNotice } = useAction();
-  function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const data = Object.fromEntries(new FormData(e.currentTarget));
-    run(async () => {
-      const proof = await encodeProof(data.proof as File);
-      const result = await api("control/enrol", {
-        licence: "",
-        ...data,
-        proof,
-      });
-      setSubmitted(true);
-      setNotice(result.message);
-    });
-  }
-  return (
-    <div className="operations">
-      <Nav
-        action={
-          <a href="#staff" className="btn">
-            Staff sign in
-          </a>
-        }
-      >
-        <a href="#request">Request staff access</a>
-      </Nav>
-      <main>
-        <Header
-          title="Register an organisation"
-          subtitle="An authorised representative can submit a hospital, clinic or pharmacy for manual verification."
-        />
-        <div className="wrap ops-body ops-split">
-          <div aria-busy={busy}>
-            {feedback}
-            {submitted ? (
-              <a className="btn light" href="#staff">
-                Back to staff sign-in
-              </a>
-            ) : (
-              <form onSubmit={submit}>
-                <div className="ops-grid">
-                  <label>
-                    Registered name
-                    <input
-                      required
-                      name="name"
-                      autoComplete="organization"
-                      minLength={3}
-                      maxLength={90}
-                    />
-                  </label>
-                  <label>
-                    Organisation type
-                    <select
-                      name="kind"
-                      required
-                      value={kind}
-                      onChange={(e) => setKind(e.target.value)}
-                    >
-                      <option value="">Choose a type</option>
-                      <option value="hospital">Hospital</option>
-                      <option value="clinic">Clinic</option>
-                      <option value="pharmacy">Pharmacy</option>
-                    </select>
-                  </label>
-                  <label>
-                    Authorised representative
-                    <input
-                      name="representative"
-                      required
-                      autoComplete="name"
-                      minLength={2}
-                      maxLength={100}
-                    />
-                  </label>
-                  <label>
-                    Official email
-                    <input
-                      name="contact"
-                      type="email"
-                      required
-                      maxLength={150}
-                      autoComplete="email"
-                    />
-                  </label>
-                  <label className="ops-wide">
-                    Business address
-                    <input
-                      name="address"
-                      required
-                      autoComplete="street-address"
-                      minLength={5}
-                      maxLength={250}
-                    />
-                  </label>
-                  <label>
-                    Registration number
-                    <input
-                      name="registration"
-                      required
-                      minLength={3}
-                      maxLength={90}
-                    />
-                  </label>
-                  {kind === "pharmacy" && (
-                    <label>
-                      Pharmacy licence number
-                      <input name="licence" required maxLength={100} />
-                    </label>
-                  )}
-                </div>
-                <label>
-                  Registration document
-                  <small id="proof-hint">
-                    Choose a clear PNG or JPEG up to 2 MB. Exclude patient and
-                    prescription details.
-                  </small>
-                  <input
-                    required
-                    type="file"
-                    name="proof"
-                    accept="image/png,image/jpeg"
-                    aria-describedby="proof-hint"
-                  />
-                </label>
-                <button disabled={busy}>
-                  Submit for verification <ArrowRight aria-hidden />
-                </button>
-              </form>
-            )}
-          </div>
-          <aside className="guidance">
-            <h2>What happens next?</h2>
-            <p>
-              A platform administrator checks the registration and any pharmacy
-              licence. Staff need separate approval before they can sign in.
-            </p>
-            {import.meta.env.MODE === "training" && (
-              <p>
-                <strong>Training only.</strong> Use fictional details and a
-                sample document.
-              </p>
-            )}
-            <a href="#request">Already registered? Request staff access</a>
-          </aside>
-        </div>
-      </main>
-    </div>
   );
 }
 
@@ -495,9 +340,7 @@ function RegistryEntry({
     let prompt = action + " " + name + "?";
     if (next === "approved")
       prompt =
-        "Have you verified the registration document, representative and any licence against independent records for " +
-        name +
-        "?";
+        "Have you independently approved operational access for " + name + "?";
     if (next === "suspended" || next === "revoked")
       prompt +=
         " Staff will lose access. Affected orders will need reconciliation.";
@@ -539,12 +382,20 @@ function RegistryEntry({
             <dd>{org.contact}</dd>
           </div>
           <div>
+            <dt>Email verification</dt>
+            <dd>{org.contact_verified ? "Verified" : "Unverified"}</dd>
+          </div>
+          <div>
+            <dt>Legal verification</dt>
+            <dd>{org.legal_status || "Deferred"}</dd>
+          </div>
+          <div>
             <dt>Business address</dt>
             <dd>{org.address}</dd>
           </div>
           <div>
             <dt>Registration number</dt>
-            <dd>{org.registration}</dd>
+            <dd>{org.registration || "Not required"}</dd>
           </div>
           {org.licence && (
             <div>
@@ -554,9 +405,11 @@ function RegistryEntry({
           )}
         </dl>
         {feedback}
-        <button className="light" disabled={busy} onClick={showProof}>
-          {proof ? "Hide document" : "View document"}
-        </button>
+        {org.registration && (
+          <button className="light" disabled={busy} onClick={showProof}>
+            {proof ? "Hide document" : "View document"}
+          </button>
+        )}
         {src && (
           <img
             className="ops-proof"
@@ -573,7 +426,10 @@ function RegistryEntry({
                   className={
                     ["review", "approved"].includes(next) ? "" : "light"
                   }
-                  disabled={busy || (next === "approved" && !src)}
+                  disabled={
+                    busy ||
+                    (next === "approved" && !(org.contact_verified || src))
+                  }
                   onClick={() => decide(next, action)}
                 >
                   {action}
@@ -582,7 +438,8 @@ function RegistryEntry({
             )}
             {state === "review" && (
               <small>
-                View the document and check independent records before approval.
+                Contact verification and independent operational review precede
+                approval. Legal verification is deferred.
               </small>
             )}
           </div>
@@ -842,8 +699,8 @@ function Partners({ data, save }: { data: Overview; save: RecordAction }) {
       >
         <h2>Approve a partner</h2>
         <p>
-          Use the verified pharmacy’s registered name and both staff usernames
-          from your team.
+          Use the operationally approved pharmacy’s registered name and both
+          staff usernames from your team.
         </p>
         <label>
           Registered pharmacy
@@ -980,32 +837,63 @@ function Monitoring({ health }: { health: Health }) {
 
 const platformViews = {
   "Organisation verification":
-    "Check registration documents and manage access for each organisation.",
+    "Review contact verification and operational access for each organisation.",
   "Service health":
     "Review the worker, notification queue, database connections and recovery checks.",
 };
 const teamViews = {
   "Team members": "Manage roles and account access for your organisation.",
+  "Organisation profile":
+    "Manage your organisation contact and service details.",
+  "Patient assignments": "Assign authorised staff to patient records.",
   "Access requests": "Verify applicants before sending invitations.",
-  "Partner pharmacies": "Connect a verified pharmacy to a local dispatch team.",
+  "Partner pharmacies": "Connect an approved pharmacy to a delivery team.",
+  "Communication settings":
+    "Prepare approved provider templates and view account email configuration.",
   Exceptions: "Review affected orders and notification issues.",
 };
 
 export function Operations({
   api,
   user,
+  virtualFinance = false,
 }: {
   api: API;
+  virtualFinance?: boolean;
   user: { role: string; tenant: string };
 }) {
   const views = {
     ...(user.role === "platform" ? platformViews : teamViews),
+    ...(virtualFinance
+      ? {
+          "Virtual finance":
+            "Configure fees and issue ledger-backed virtual funds.",
+          "Financial reports":
+            "Review recorded payments, settlement and reconciliation.",
+        }
+      : {}),
+    Notifications: "Review operational notifications.",
     "Audit history": "Recent administrative actions, newest first.",
   };
   const [view, setView] = useState(Object.keys(views)[0]);
   const [data, setData] = useState<Overview>();
   const [offset, setOffset] = useState(0);
   const { run, busy, feedback, setNotice, clear } = useAction();
+  function changeView(name: string) {
+    clear();
+    setView(name);
+  }
+  useEffect(() => {
+    const selected = document.querySelector<HTMLElement>(
+      ".ops-tabs [aria-pressed=true]",
+    );
+    if (
+      selected &&
+      selected.parentElement!.scrollWidth > selected.parentElement!.clientWidth
+    ) {
+      selected.scrollIntoView({ inline: "nearest", block: "nearest" });
+    }
+  }, [view]);
   async function load(next = offset) {
     const snapshot = await api("control/overview?offset=" + next);
     setOffset(next);
@@ -1028,6 +916,16 @@ export function Operations({
   return (
     <div className="operations">
       <Nav
+        palette={
+          busy || !data
+            ? []
+            : Object.entries(views).map(([name, hint]) => ({
+                title: name,
+                hint,
+                group: "Administration",
+                run: () => changeView(name),
+              }))
+        }
         action={
           <button
             disabled={busy}
@@ -1063,21 +961,52 @@ export function Operations({
                 disabled={busy || !data}
                 key={name}
                 aria-pressed={name === view}
-                onClick={() => {
-                  clear();
-                  setView(name);
-                }}
+                onClick={() => changeView(name)}
               >
                 {name}
               </button>
             ))}
           </nav>
           {feedback}
+          {data?.summary && (
+            <dl className="ops-grid" aria-label="Platform totals">
+              {[
+                ["Organisations", data.summary.organisations],
+                ["Enabled staff", data.summary.staff],
+                ["Active partnerships", data.summary.partnerships],
+                ["Open exceptions", data.summary.exceptions],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {data &&
-            (view === "Service health" ? (
+            (view === "Communication settings" ? (
+              <Communications api={api} />
+            ) : view === "Financial reports" ? (
+              <FinancialReports api={api} />
+            ) : view === "Organisation profile" ? (
+              <OrganisationProfile api={api} />
+            ) : view === "Patient assignments" ? (
+              <PatientAssignments api={api} />
+            ) : view === "Notifications" ? (
+              <Inbox api={api} />
+            ) : view === "Virtual finance" ? (
+              <FinanceAdministration api={api} tenant={user.tenant} />
+            ) : view === "Service health" ? (
               <Monitoring health={data.health} />
             ) : view === "Partner pharmacies" ? (
-              <Partners data={data} save={save} />
+              <>
+                <ConnectedPartners
+                  api={api}
+                  tenant={user.tenant}
+                  onAccess={() => setView("Access requests")}
+                />
+                <Partners data={data} save={save} />
+              </>
             ) : view === "Exceptions" ? (
               <Exceptions data={data} save={save} />
             ) : view === "Access requests" ? (

@@ -48,7 +48,7 @@
   padding: 16px;
   margin-bottom: 24px;
   background: var(--alternate);
-  border-radius: var(--radius);
+  border-radius: var(--radius-surface);
 }
 .operations .ops-tabs {
   display: flex;
@@ -59,7 +59,7 @@
 .operations .ops-tabs button {
   background: transparent;
   color: var(--secondary);
-  border-color: var(--line);
+  border-color: var(--color-control-border);
   padding: 8px 16px;
 }
 .operations .ops-tabs button[aria-pressed="true"] {

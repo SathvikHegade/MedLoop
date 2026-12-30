@@ -8,19 +8,21 @@ from pydantic import BaseModel, Field
 import delivery_channels
 import delivery_contacts
 import diagnostics
+import finance
 import governance
 import inventory
 import notices
 import parcels
 from channels import drain
 from db import connect, digest
+from delivery_payments import collect
 from flows import chat, review, route
-from fulfilment import courier, payment
+from fulfilment import courier
 from private_docs import documents
 
 
 class Line(BaseModel):
-    sku: str = Field(pattern=r"^ML-\d{3}$")
+    sku: str = Field(pattern=r"^[A-Z0-9][A-Z0-9_-]{1,31}$")
     days: int = Field(ge=1, le=365)
     remaining: int = Field(ge=0, le=365)
 
@@ -51,7 +53,60 @@ def check(
 
 
 def event(c, p, who, action, evidence=None):
-    c.execute("insert into events(patient,actor,action,evidence) values(%s,%s,%s,%s)", (p, who, action, evidence))
+    recorded = c.execute(
+        "insert into events(patient,actor,action,evidence) values(%s,%s,%s,%s) returning id",
+        (p, who, action, evidence),
+    ).fetchone()["id"]
+    titles = {
+        "approve": "Prescription review completed",
+        "upload": "Prescription uploaded",
+        "confirm": "Refill order confirmed",
+        "pack": "Order packed",
+        "dispatch": "Order dispatched",
+        "deliver": "Delivery completed",
+        "partial": "Partial delivery recorded",
+        "withdraw": "Consent withdrawn",
+        "refill": "Refill reminder available",
+        "invitation": "Patient invitation created",
+        "active": "Consent recorded",
+        "declined": "Consent declined",
+        "offer": "Refill ready for review",
+        "cancel": "Order cancelled",
+        "cancel_parcel": "Delivery cancelled",
+        "fail": "Delivery attempt unsuccessful",
+        "retry": "Delivery reattempt scheduled",
+        "skip": "Refill reminder deferred",
+        "pause": "Refill reminders paused",
+        "resume": "Refill reminders resumed",
+        "decline_item": "Refill item declined",
+        "recall": "Prescription recalled",
+        "clarify": "Prescription clarification requested",
+        "reject": "Prescription rejected",
+        "hold": "Order placed on hold",
+        "reservation": "Reservation expired",
+        "expiry": "Order held for expiry review",
+        "return": "Returned packs awaiting quarantine",
+        "messaging": "Messaging preference updated",
+        "requested": "Data request recorded",
+        "privacy": "Privacy request reviewed",
+        "edit": "Refill offer updated",
+        "remaining": "Remaining supply updated",
+        "slot": "Delivery window updated",
+    }
+    title = titles.get(action.split()[0].lower()) if action else None
+    if title:
+        finance.notify(c, "patient:" + str(p), "event:" + str(recorded), title)
+        for member in c.execute(
+            "select login,role from assignments where patient=%s", (p,)
+        ).fetchall():
+            kind = {"pharmacy": "pharmacy", "ops": "delivery"}.get(member["role"], "staff")
+            if member["role"] == "pharmacy":
+                supplier = c.execute(
+                    "select tenant from staff where login=%s", (member["login"],)
+                ).fetchone()["tenant"]
+                finance.notify(c, "pharmacy_org:" + supplier, "event:" + str(recorded), title)
+                continue
+            finance.notify(c, kind + ":" + member["login"], "event:" + str(recorded), title)
 
 
 def notify(c, p, body):
@@ -71,7 +126,7 @@ def lock(c, u, p):
     if u["role"] != "patient":
         check(
             c.execute(
-                """select 1 from assignments a join staff s using(tenant,login,role)
+                """select 1 from assignments a join staff s on s.login=a.login and s.role=a.role
             where a.patient=%s and a.login=%s and a.role=%s and s.enabled for share""",
                 (p, u["login"], u["role"]),
             ).fetchone(),
@@ -92,7 +147,7 @@ def today_in_pilot(c):
 def movement(c, t, o, kind, delta):
     c.execute(
         "insert into movements(tenant,sku,order_id,kind,delta) values(%s,%s,%s,%s,%s)",
-        (t, o["sku"], o["id"], kind, delta),
+        (o.get("stock_tenant") or t, o["sku"], o["id"], kind, delta),
     )
 
 
@@ -107,13 +162,15 @@ def window(c, t, slot):
     )
 
 
-def cancel(c, t, o, reason):
+def cancel(c, t, o, reason, actor="system"):
     check(o["status"] == "Reserved")
+    t = o.get("stock_tenant") or t
     movement(c, t, o, reason, o["quantity"])
     c.execute("update orders set status=%s where id=%s", (reason, o["id"]))
     c.execute(
         "update stock set qty=qty+%s where tenant=%s and sku=%s", (o["quantity"], t, o["sku"])
     )
+    finance.cancel(c, o["id"], actor)
     inventory.release(c, o["id"], t, o["sku"])
     c.execute("update items set status='Scheduled',cycle=cycle+1 where id=%s", (o["item"],))
 
@@ -128,6 +185,7 @@ def suppress(c, params):
 def change(c, u, p, a, document=None, *, report=None, external=None, assisted_evidence=None):
     r = lock(c, u, p)
     v, t, role, op = r["version"], u["tenant"], u["role"], a.op
+    supply = inventory.supply_tenant(c, p, t)
     check(
         v == a.version,
         "Your prescription changed. This offer is closed. Check the latest review status before requesting a refill."
@@ -199,7 +257,7 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
         ).fetchall()
         for o in active:
             if o["status"] == "Reserved":
-                cancel(c, t, o, "Cancelled")
+                cancel(c, t, o, "Cancelled", who)
             else:
                 c.execute(
                     "update orders set status='On hold',reason=%s,owner='Pharmacy',next_step='Stop handover and reconcile returned goods' where id=%s",
@@ -270,7 +328,7 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
             for line in a.lines:
                 check(
                     c.execute(
-                        "select 1 from stock where tenant=%s and sku=%s", (t, line.sku)
+                        "select 1 from stock where tenant=%s and sku=%s", (supply, line.sku)
                     ).fetchone(),
                     "Unknown stock code",
                 )
@@ -317,8 +375,8 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
         if op in ("confirm", "edit"):
             check(
                 c.execute(
-                    """select 1 from assignments a join staff s using(tenant,login,role)
-              where patient=%s and role='pharmacy' and enabled for share""",
+                    """select 1 from assignments a join staff s on s.login=a.login and s.role=a.role
+              where a.patient=%s and a.role='pharmacy' and s.enabled for share""",
                     (p,),
                 ).fetchone(),
                 "Contact your clinic for pharmacy assignment.",
@@ -329,7 +387,7 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
                 c.execute(
                     """update items set window_name=%s,quantity=%s,cycle=cycle+1,
                     quoted=(select price from stock where tenant=%s and sku=%s) where id=%s""",
-                    (a.slot, a.quantity, t, i["sku"], a.item),
+                    (a.slot, a.quantity, supply, i["sku"], a.item),
                 )
                 return
             n = i["quantity"]
@@ -337,22 +395,23 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
                 c.execute(
                     """update stock set qty=qty-%s where tenant=%s and sku=%s
               and qty>=%s and price=%s returning qty""",
-                    (n, t, i["sku"], n, i["quoted"]),
+                    (n, supply, i["sku"], n, i["quoted"]),
                 ).fetchone(),
                 "Stock or price changed. Edit the offer for current terms or ask for a callback.",
             )
             c.execute("update items set status='Ordered' where id=%s", (a.item,))
             order = c.execute(
-                """insert into orders(item,cycle,amount,quantity,slot)
-                values(%s,%s,%s,%s,%s) returning id""",
-                (a.item, a.cycle, n * i["quoted"], n, i["window_name"]),
+                """insert into orders(item,cycle,amount,quantity,slot,stock_tenant)
+                values(%s,%s,%s,%s,%s,%s) returning id""",
+                (a.item, a.cycle, n * i["quoted"], n, i["window_name"], supply),
             ).fetchone()
-            inventory.reserve(c, t, i["sku"], n, order["id"])
+            inventory.reserve(c, supply, i["sku"], n, order["id"])
+            finance.snapshot(c, order["id"], p, t)
             c.execute(
                 "insert into payment_intents(order_id,provider,amount_paise,state) values(%s,'cod',%s,'pending')",
                 (order["id"], n * i["quoted"] * 100),
             )
-            movement(c, t, {**order, "sku": i["sku"]}, "Reserved", -n)
+            movement(c, supply, {**order, "sku": i["sku"]}, "Reserved", -n)
             notices.queue(c, p, "confirmed")
             record(f"confirm • v{v} • order {order['id']}")
             return order["id"]
@@ -403,7 +462,7 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
         return
     if op == "cancel":
         allow("patient", "pharmacy")
-        cancel(c, t, o, "Cancelled")
+        cancel(c, t, o, "Cancelled", who)
         parcels.publish(c, r, o, "cancel", "Cancelled")
         return
     if op == "report":
@@ -436,7 +495,15 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
     allow(actor)
     check(status == source)
     reason = owner = next_step = None
+    if op == "dispatch":
+        parcels.pickup(c, t, a.order, u["login"])
     if op == "pack":
+        funds = finance.financial_order(c, a.order)
+        check(
+            not funds or funds["state"] == "paid" or funds["method"] in ("cod", "qr"),
+            "Confirm payment or select virtual COD before packing.",
+            409,
+        )
         inventory.verify(c, a.order, a.text, a.expiry)
         check(a.text.strip() and a.expiry and a.expiry > today, "Batch and future expiry required")
         check(
@@ -467,7 +534,7 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
             (today, n, "Scheduled" if op == "deliver" else "On hold", o["item"]),
         )
         c.execute("update orders set delivered=%s where id=%s", (n, a.order))
-        payment.collect(c, o, n)
+        collect(c, o, n)
         movement(c, t, o, op, 0)
     c.execute(
         "update orders set status=%s,reason=%s,owner=%s,next_step=%s where id=%s",
@@ -489,10 +556,11 @@ def quarantine(c, u, order):
     # Post-withdrawal access is restricted to custody of already released goods.
     check(u["role"] == "pharmacy", "Access denied", 403)
     o = c.execute(
-        """select o.id,i.sku,i.patient,o.item,o.cycle from orders o join items i on i.id=o.item
-        join assignments a on a.patient=i.patient join staff s using(tenant,login,role)
+        """select o.id,o.stock_tenant,i.sku,i.patient,o.item,o.cycle from orders o join items i on i.id=o.item
+        join assignments a on a.patient=i.patient join staff s on s.login=a.login and s.role=a.role
         join patients pat on pat.id=i.patient and a.tenant=pat.tenant
-        join delivery_scope ds on ds.patient=i.patient and ds.tenant=a.tenant
+        join delivery_partners ds on ds.tenant=a.tenant and ds.pharmacy=a.login
+        and exists(select 1 from assignments d where d.patient=i.patient and d.role='ops' and d.login=ds.desk)
         where a.tenant=%s and a.login=%s and a.role='pharmacy' and s.enabled
         and o.id=%s and o.status='On hold' for update of pat,o,a,i""",
         (u["tenant"], u["login"], order),
@@ -501,6 +569,7 @@ def quarantine(c, u, order):
     c.execute(
         "update orders set status='Quarantined',owner=null,next_step=null where id=%s", (order,)
     )
+    finance.cancel(c, order, u["login"])
     # Partial handover has already credited supply and advanced the cycle.
     eligible = (
         governance.permitted(c, u["tenant"])
@@ -539,64 +608,87 @@ def tick(gate=None):
             order by scanned_at nulls first,id limit 100 for update skip locked""").fetchall():
             p, v, t = r["id"], r["version"], r["tenant"]
             c.execute("update patients set scanned_at=clock_timestamp() where id=%s", (p,))
-            doc = c.execute(
-                "select expires,recalled from documents where patient=%s and version=%s", (p, v)
-            ).fetchone()
-            expired = doc["expires"] < today
-            if (
-                doc["expires"] <= today + timedelta(days=int(os.getenv("FOLLOW_UP_DAYS", "10")))
-                and not doc["recalled"]
-            ):
-                c.execute(
-                    "update documents set recalled=true where patient=%s and version=%s", (p, v)
-                )
-                notify(
-                    c,
-                    p,
-                    "ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕಿಸಿ"
-                    if r["language"] == "Kannada"
-                    else "Please contact your clinic for follow-up.",
-                )
-            for o in c.execute(
-                """select o.*,i.sku from orders o join items i on i.id=o.item
-                where i.patient=%s and o.status='Reserved' and (deadline<=clock_timestamp() or %s)""",
-                (p, expired),
-            ).fetchall():
-                cancel(c, t, o, "Expired")
-                event(c, p, "worker", f"Reservation expired #{o['id']}")
-            held = c.execute(
-                """update orders set status='On hold',owner='Pharmacy',reason='Expiry',
-                next_step='Stop handover and quarantine packs' where item in (select id from items where patient=%s)
-                and status in ('Packed','In transit','Failed') and (expiry<=%s or %s) returning id,item""",
-                (p, today, expired),
-            ).fetchall()
-            for o in held:
-                c.execute(
-                    "update items set status='On hold' where id=%s and status='Ordered'",
-                    (o["item"],),
-                )
-                event(c, p, "worker", f"Expiry hold #{o['id']}")
-                parcels.hold(c, o["id"])
-            if expired:
-                c.execute("update patients set review='Expired' where id=%s", (p,))
-                c.execute("update items set status='Closed' where patient=%s", (p,))
-                continue
-            due = c.execute(
-                """update items i set status='Offered',quoted=s.price from stock s where
-              i.patient=%s and i.version=%s and s.tenant=%s and s.sku=i.sku and
-              (i.status='Scheduled' or (i.status='Deferred' and remind_after<=%s)) and i.depletion<=%s returning i.id""",
-                (p, v, t, today, today + timedelta(days=int(os.getenv("REMINDER_DAYS", "5")))),
-            ).fetchall()
-            if due and delivery_contacts.scope(c, t, p, False):
-                notices.queue(c, p, "reminder")
-                notify(
-                    c,
-                    p,
-                    "ಮರುಪೂರಣದ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ"
-                    if r["language"] == "Kannada"
-                    else "A refill is ready for your review.",
-                )
-                event(c, p, "worker", "Refill reminder queued" if r["messaging"] else "Offer ready")
+            try:
+                with c.transaction():
+                    doc = c.execute(
+                        "select expires,recalled from documents where patient=%s and version=%s",
+                        (p, v),
+                    ).fetchone()
+                    expired = doc["expires"] < today
+                    if (
+                        doc["expires"]
+                        <= today + timedelta(days=int(os.getenv("FOLLOW_UP_DAYS", "10")))
+                        and not doc["recalled"]
+                    ):
+                        c.execute(
+                            "update documents set recalled=true where patient=%s and version=%s",
+                            (p, v),
+                        )
+                        notify(
+                            c,
+                            p,
+                            "ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕಿಸಿ"
+                            if r["language"] == "Kannada"
+                            else "Please contact your clinic for follow-up.",
+                        )
+                    for o in c.execute(
+                        """select o.*,i.sku from orders o join items i on i.id=o.item
+                        where i.patient=%s and o.status='Reserved' and (deadline<=clock_timestamp() or %s)""",
+                        (p, expired),
+                    ).fetchall():
+                        cancel(c, t, o, "Expired", "worker")
+                        event(c, p, "worker", f"Reservation expired #{o['id']}")
+                    held = c.execute(
+                        """update orders set status='On hold',owner='Pharmacy',reason='Expiry',
+                        next_step='Stop handover and quarantine packs' where item in (select id from items where patient=%s)
+                        and status in ('Packed','In transit','Failed') and (expiry<=%s or %s) returning id,item""",
+                        (p, today, expired),
+                    ).fetchall()
+                    for o in held:
+                        c.execute(
+                            "update items set status='On hold' where id=%s and status='Ordered'",
+                            (o["item"],),
+                        )
+                        event(c, p, "worker", f"Expiry hold #{o['id']}")
+                        parcels.hold(c, o["id"])
+                    if expired:
+                        c.execute("update patients set review='Expired' where id=%s", (p,))
+                        c.execute("update items set status='Closed' where patient=%s", (p,))
+                        continue
+                    due = c.execute(
+                        """update items i set status='Offered',quoted=s.price from stock s where
+                      i.patient=%s and i.version=%s and s.tenant=%s and s.sku=i.sku and
+                      (i.status='Scheduled' or (i.status='Deferred' and remind_after<=%s)) and i.depletion<=%s returning i.id""",
+                        (
+                            p,
+                            v,
+                            inventory.supply_tenant(c, p, t),
+                            today,
+                            today + timedelta(days=int(os.getenv("REMINDER_DAYS", "5"))),
+                        ),
+                    ).fetchall()
+                    if due and delivery_contacts.scope(c, t, p, False):
+                        notices.queue(c, p, "reminder")
+                        notify(
+                            c,
+                            p,
+                            "ಮರುಪೂರಣದ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ"
+                            if r["language"] == "Kannada"
+                            else "A refill is ready for your review.",
+                        )
+                        event(
+                            c,
+                            p,
+                            "worker",
+                            "Refill reminder queued" if r["messaging"] else "Offer ready",
+                        )
+            except Exception as error:
+                diagnostics.failure("worker_retry", error)
+        try:
+            with c.transaction():
+                inventory.expiry_alerts(c)
+        except Exception as error:
+            diagnostics.failure("worker_retry", error)
         c.execute(
             "insert into heartbeat values(1,now()) on conflict(id) do update set last_seen=now()"
         )
@@ -621,11 +713,11 @@ if __name__ == "__main__":
         try:
             drain_accounts()
             drain_mail()
-        except Exception:
-            diagnostics.report("account_retry")
+        except Exception as error:
+            diagnostics.failure("account_retry", error)
         try:
             tick()
             archive_pending()
-        except Exception:
-            diagnostics.report("worker_retry")
+        except Exception as error:
+            diagnostics.failure("worker_retry", error)
         stop.wait(10)

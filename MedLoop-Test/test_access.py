@@ -128,7 +128,8 @@ def invitation():
     item = row_for(op, email)["id"]
     reply = decision(op, item)
     assert reply.status_code == 200
-    return email, op, item, reply.json()["codes"]
+    assert "codes" not in reply.json()
+    return email, op, item, mail(email, "verification codes")[-1]["codes"]
 
 
 def activate():
@@ -208,7 +209,8 @@ def test_a02_expired_reissue():
         c.execute("update account_grants set deadline=now() where hash=%s", (digest(token),))
     assert row_for(op, email)["state"] == "expired"
     assert complete(token, random_id(), codes[0], "activate") == 400
-    new = decision(op, item, "resend").json()["codes"]
+    assert "codes" not in decision(op, item, "resend").json()
+    new = mail(email, "verification codes")[-1]["codes"]
     tok = link(email, "activate")
     assert complete(tok, random_id(), codes[0], "activate") == 400
     assert complete(tok, random_id(), new[0], "activate") == 200
@@ -368,8 +370,16 @@ def test_a06_retry_invite_and_notice(monkeypatch):
         m.setenv("ACCOUNT_ORIGIN", "http://untrusted.invalid")
         assert decision(op, item).status_code == 200
         assert row_for(op, email)["state"] == "failed" and not mail(email, "activate")
-    reply = decision(op, item, "resend").json()
-    assert complete(link(email, "activate"), random_id(), reply["codes"][0], "activate") == 200
+    assert "codes" not in decision(op, item, "resend").json()
+    assert (
+        complete(
+            link(email, "activate"),
+            random_id(),
+            mail(email, "verification codes")[-1]["codes"][0],
+            "activate",
+        )
+        == 200
+    )
     user = mail(email, "activate")[-1]["login"]
     token = reset(user, email)
     monkeypatch.delenv("ACCOUNT_INBOX")
@@ -420,3 +430,13 @@ def test_a01_upgrade_preserves_staff():
             assert (
                 c.execute("select verified_email from staff").fetchone()["verified_email"] is None
             )
+
+
+def test_login_throttles_client_account_pair_without_global_lockout():
+    first, other = web(), web()
+    payload = dict(login="clinic", secret="invalid-password")
+    for _ in range(12):
+        assert first.post("/api/login", json=payload).status_code == 401
+    assert first.post("/api/login", json=payload).status_code == 429
+    assert other.post("/api/login", json=dict(login="clinic", secret=secret)).is_success
+    assert first.post("/api/login", json=dict(login="pharmacy", secret=secret)).is_success

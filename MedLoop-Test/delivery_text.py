@@ -40,7 +40,7 @@ def compose(ref, kind, language, area, seen, eta, source, now):
         return msg
     if not area or not seen:
         return msg + (" ಸ್ಥಳದ ಮಾಹಿತಿ ಲಭ್ಯವಿಲ್ಲ." if kn else " Location unavailable.")
-    where = AREAS[area] if kn else area
+    where = AREAS.get(area, area) if kn else area
     msg += (
         f" ಕೊನೆಯ ವರದಿ: {where} ಬಳಿ, {stamp(seen)}."
         if kn

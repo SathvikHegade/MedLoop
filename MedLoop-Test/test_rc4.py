@@ -129,7 +129,9 @@ def test_search_consent(case):
         entries = rows(f"select * from {table} where patient=%s", p)
         entries = [r for r in entries if r.get("action") != "Invitation created"]
         assert len(entries) == 2
-        assert all(r["actor"] == case.tenant + "clinic" and r["evidence"] == "in_person" for r in entries)
+        assert all(
+            r["actor"] == case.tenant + "clinic" and r["evidence"] == "in_person" for r in entries
+        )
     assert rows("select consent from patients where id=%s", p)[0]["consent"] == "Withdrawn"
 
 
@@ -305,3 +307,90 @@ def test_unassigned_stock(case):
         409,
     )
     assert case.stock() == 6
+
+
+@pytest.mark.parametrize("operation", ["withdraw", "expire"])
+def test_legacy_release(case, operation):
+    x = case.new()
+    tick()
+    ph = login(case.tenant + "pharmacy")
+    opening = dict(
+        key=str(uuid4()),
+        sku="ML-001",
+        batch="Initial",
+        expiry=str(END),
+        delta=6,
+        minimum=1,
+        reason="opening",
+    )
+    post(ph, "inventory", opening)
+    order = x.item()
+    # Model an upgraded database with two unbatched packs and a lot-backed hold.
+    rows("update stock set qty=qty+2 where tenant=%s and sku='ML-001' returning qty", case.tenant)
+
+    def assert_balance(expected):
+        stock = ph.get("/api/control/inventory").json()[0]
+        assert stock["qty"] == expected
+        assert expected - sum(lot["available"] for lot in stock["lots"]) == 2
+
+    assert_balance(7)
+    if operation == "withdraw":
+        x.act("patient", "withdraw")
+        assert rows("select consent from patients where id=%s", x.p)[0]["consent"] == "Withdrawn"
+        status = "Cancelled"
+    else:
+        rows("update orders set deadline=now()-interval '1 minute' where id=%s returning id", order)
+        tick()
+        status = "Expired"
+    assert rows("select status from orders where id=%s", order)[0]["status"] == status
+    assert rows("select released from lot_reservations where order_id=%s", order)[0]["released"]
+    assert_balance(8)
+
+
+def test_worker_failure_isolated_and_rotated(case, monkeypatch):
+    import service
+
+    broken = case.new()
+    healthy = case.new()
+    queue = service.notices.queue
+
+    def fail_one(c, patient, template, *args, **kwargs):
+        if patient == broken.p:
+            c.execute("select 1/0")
+        return queue(c, patient, template, *args, **kwargs)
+
+    monkeypatch.setattr(service.notices, "queue", fail_one)
+    for _ in range(2):
+        tick()
+        assert broken.items()[0]["status"] == "Scheduled"
+        assert healthy.items()[0]["status"] == "Offered"
+        assert rows("select scanned_at is not null scanned from patients where id=%s", broken.p)[0][
+            "scanned"
+        ]
+        assert rows("select last_seen>now()-interval '10 seconds' fresh from heartbeat where id=1")[
+            0
+        ]["fresh"]
+
+
+def test_expired_opening_lot_can_be_written_off(case):
+    from datetime import date, timedelta
+
+    x = case.new()
+    ph = login(case.tenant + "pharmacy")
+    opening = dict(
+        key=str(uuid4()),
+        sku="ML-001",
+        batch="ExpiredOpening",
+        expiry=str(date.today() - timedelta(days=1)),
+        delta=6,
+        minimum=1,
+        reason="opening",
+    )
+    post(ph, "inventory", opening)
+    tick()
+    with pytest.raises(HTTPException):
+        x.item()
+    post(ph, "inventory", {**opening, "key": str(uuid4()), "reason": "expiry", "delta": -6})
+    assert (
+        rows("select qty from stock where tenant=%s and sku='ML-001'", case.tenant)[0]["qty"] == 0
+    )

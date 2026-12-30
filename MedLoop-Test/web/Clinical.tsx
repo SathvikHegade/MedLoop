@@ -1,3 +1,5 @@
+import { rupees } from "./money";
+import { Catalogue } from "./Catalogue";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ClipboardCheck,
@@ -36,6 +38,8 @@ export function AssistedChoices({
   person,
   items,
   today,
+  fees = 0,
+  virtualFinance = false,
   save,
 }: {
   person: {
@@ -47,6 +51,8 @@ export function AssistedChoices({
   };
   items: Offer[];
   today?: string;
+  fees?: number;
+  virtualFinance?: boolean;
   save: Save;
 }) {
   const [op, choose] = useState("");
@@ -59,7 +65,7 @@ export function AssistedChoices({
   const offer = offers.find((x) => String(x.id) === selection) ?? offers[0];
   const refill = ["confirm", "skip", "decline_item"].includes(op);
   const terms = offer
-    ? `${offer.quantity} × ${offer.sku} at ₹${offer.quoted} each, ₹0 fees, ₹${offer.quantity * offer.quoted} total. ${offer.window_name} delivery.`
+    ? `${offer.quantity} pack(s) of ${offer.sku}. Medicine ${rupees(offer.quantity * offer.quoted * 100)}, fees ${rupees(fees)}, total ${rupees(offer.quantity * offer.quoted * 100 + fees)}. ${offer.window_name} delivery.`
     : "";
   const skipRisk =
     op === "skip" && offer && today
@@ -97,8 +103,12 @@ export function AssistedChoices({
       op === "messaging" ? !person.messaging : fields.has("messaging");
     const choice = choices.find(([id]) => id === op);
     if (!choice || (refill && !offer)) return;
+    const cod =
+      virtualFinance && op === "confirm" && fields.get("payment") === "cod";
     const summary = refill
-      ? terms + skipCaveat
+      ? terms +
+        skipCaveat +
+        (cod ? " Debit the virtual wallet at handover." : "")
       : op === "consent"
         ? messaging
           ? "Optional messages allowed."
@@ -113,6 +123,9 @@ export function AssistedChoices({
         version: person.version,
         evidence: fields.get("evidence"),
         confirmed: fields.has("confirmed"),
+        ...(cod
+          ? { cod_total_paise: offer.quantity * offer.quoted * 100 + fees }
+          : {}),
         ...(refill ? { item: offer.id, cycle: offer.cycle } : {}),
         ...(["messaging", "consent"].includes(op) ? { messaging } : {}),
       }),
@@ -201,9 +214,25 @@ export function AssistedChoices({
               </select>
             </label>
             <p role="status" className="problem">
-              {terms} Payment on delivery.
+              {terms}
             </p>
           </>
+        )}
+        {virtualFinance && op === "confirm" && (
+          <label>
+            Patient’s payment choice
+            <select name="payment" defaultValue="" required>
+              <option value="" disabled>
+                Choose with the patient
+              </option>
+              <option value="cod">
+                Virtual wallet debit at handover (no patient sign-in)
+              </option>
+              <option value="online">
+                Patient signs in to pay or choose a method
+              </option>
+            </select>
+          </label>
         )}
         {op === "withdraw" && (
           <p className="problem">
@@ -335,6 +364,11 @@ type Lot = {
 type Stock = {
   sku: string;
   price: number;
+  name?: string;
+  pack_size?: number;
+  unit?: string;
+  active?: boolean;
+  revision?: number;
   qty: number;
   minimum: number;
   usable: number;
@@ -342,7 +376,9 @@ type Stock = {
 };
 
 function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
-  const [reason, setReason] = useState("receipt");
+  const [reason, setReason] = useState(
+    stock.qty === 0 && !stock.lots.length ? "initial" : "receipt",
+  );
   const [batch, setBatch] = useState("");
   const [direction, setDirection] = useState("add");
   const request = useRequestKey();
@@ -353,10 +389,11 @@ function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
   const increase =
     opening ||
     reason === "receipt" ||
+    reason === "initial" ||
     (reason === "count" && direction === "add");
   const allowed = stock.lots.filter((x) =>
     increase
-      ? !x.expired
+      ? opening || !x.expired
       : x.available > 0 && (reason !== "expiry" || x.expired),
   );
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -401,7 +438,12 @@ function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
               setDirection("add");
             }}
           >
-            {unbatched > 0 && <option value="opening">Opening lot</option>}
+            {stock.qty === 0 && !stock.lots.length && (
+              <option value="initial">Opening inventory</option>
+            )}
+            {unbatched > 0 && (
+              <option value="opening">Reconcile existing opening lot</option>
+            )}
             <option value="receipt">Receipt</option>
             <option value="count">Stock count correction</option>
             <option value="damage">Damaged packs</option>
@@ -503,6 +545,89 @@ function AdjustStock({ stock, save }: { stock: Stock; save: Save }) {
   );
 }
 
+type Movement = {
+  id: string;
+  batch: string;
+  delta: number;
+  reason: string;
+  actor: string;
+  recorded: string;
+};
+
+function StockHistory({
+  sku,
+  api,
+  revision,
+}: {
+  sku: string;
+  api: (path: string) => Promise<unknown>;
+  revision: unknown;
+}) {
+  const [rows, setRows] = useState<Movement[]>([]);
+  const [offset, page] = useState(0);
+  const [open, show] = useState(false);
+  const [error, fail] = useState("");
+  useEffect(() => {
+    if (!open) return undefined;
+    let active = true;
+    fail("");
+    api(
+      "control/inventory/" +
+        encodeURIComponent(sku) +
+        "/history?offset=" +
+        offset,
+    )
+      .then((result) => {
+        if (active) setRows(result as Movement[]);
+      })
+      .catch(() => {
+        if (active)
+          fail("Could not load stock history. Refresh and try again.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, sku, offset, revision, open]);
+  return (
+    <details onToggle={(e) => show(e.currentTarget.open)}>
+      <summary>Stock movement history</summary>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : (
+        <>
+          {!rows.length && <p>No movements on this page.</p>}
+          <ol>
+            {rows.map((row) => (
+              <li key={row.id}>
+                <time>{new Date(row.recorded).toLocaleString()}</time>
+                {" / "}
+                {row.batch} / {row.delta > 0 ? "+" : ""}
+                {row.delta} packs / {row.reason} / {row.actor}
+              </li>
+            ))}
+          </ol>
+          <div className="row">
+            <button
+              className="light"
+              disabled={!offset}
+              onClick={() => page(offset - 50)}
+            >
+              Previous movements
+            </button>
+            <button
+              className="light"
+              disabled={rows.length < 50}
+              onClick={() => page(offset + 50)}
+            >
+              Older movements
+            </button>
+          </div>
+        </>
+      )}
+    </details>
+  );
+}
+
 export function Inventory({
   api,
   save,
@@ -516,11 +641,20 @@ export function Inventory({
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [lowOnly, filterLow] = useState(false);
+  const [search, setSearch] = useState("");
+  const [offset, page] = useState(0);
   useEffect(() => {
     let active = true;
     setError("");
     setRows(undefined);
-    api("control/inventory")
+    api(
+      "control/inventory?offset=" +
+        offset +
+        "&q=" +
+        encodeURIComponent(search) +
+        "&low=" +
+        lowOnly,
+    )
       .then((result) => {
         if (active) setRows(result);
       })
@@ -533,27 +667,27 @@ export function Inventory({
     return () => {
       active = false;
     };
-  }, [api, revision]);
+  }, [api, revision, offset, search, lowOnly]);
   if (error) return <p role="alert">{error}</p>;
   if (!rows) return <p role="status">Loading batches…</p>;
-  if (!rows.length)
-    return <p>No stock codes have been set up for this pharmacy.</p>;
-  const low = rows.filter((r) => r.usable <= r.minimum);
-  const needle = query.trim().toLowerCase();
-  const results = (lowOnly ? low : rows).filter(
-    (r) =>
-      r.sku.toLowerCase().includes(needle) ||
-      r.lots.some((l) => l.batch.toLowerCase().includes(needle)),
-  );
+  const results = rows;
   return (
     <section className="inventory" aria-label="Batch inventory">
-      <div className="row">
+      <Catalogue rows={rows} save={save} />
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          page(0);
+          setSearch(query.trim());
+        }}
+      >
         <label>
           Find a stock code or batch
           <input
             value={query}
             type="search"
-            maxLength={48}
+            maxLength={140}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
@@ -561,11 +695,15 @@ export function Inventory({
           <input
             type="checkbox"
             checked={lowOnly}
-            onChange={(e) => filterLow(e.target.checked)}
+            onChange={(e) => {
+              page(0);
+              filterLow(e.target.checked);
+            }}
           />
-          Low stock only ({low.length})
+          Low stock only
         </label>
-      </div>
+        <button>Search inventory</button>
+      </form>
       {!results.length && (
         <p role="status">
           No matches. Try a different stock code or clear the filters.
@@ -577,7 +715,10 @@ export function Inventory({
         return (
           <article key={row.sku}>
             <div className="row">
-              <h2>{row.sku}</h2>
+              <h2>
+                {row.name || row.sku}
+                {row.name && <small> / {row.sku}</small>}
+              </h2>
               {row.usable <= row.minimum && (
                 <span className="tag">
                   <TriangleAlert aria-hidden="true" />
@@ -619,9 +760,27 @@ export function Inventory({
               </>
             )}
             <AdjustStock stock={row} save={save} />
+            <StockHistory sku={row.sku} api={api} revision={revision} />
           </article>
         );
       })}
+      <div className="row">
+        <button
+          className="light"
+          disabled={!offset}
+          onClick={() => page(offset - 100)}
+        >
+          Previous medicines
+        </button>
+        <span>Page {offset / 100 + 1}</span>
+        <button
+          className="light"
+          disabled={rows.length < 100}
+          onClick={() => page(offset + 100)}
+        >
+          Next medicines
+        </button>
+      </div>
     </section>
   );
 }

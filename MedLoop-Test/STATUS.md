@@ -1,4 +1,53 @@
+## Provider and delivery completion, 30 December 2026
+
+Approved-staging messaging, signed callback handling, encrypted verified contacts, STOP opt-out and uncertain-send safeguards are implemented and covered by the backend suite. Staff-assisted virtual COD checks the current payable total; pharmacy pickup has its own persistent record. No real money movement or external provider calls were used.
+
+Verified: backend **200 passed**; frontend lint, **5 web tests**, production build and bundle check; Ruff; acceptance evidence **M01–M14 passed**; workspace diagnostics **0 files**. See the latest [handoff](HANDOFF.md) for exact commands and limitations. Twilio account credentials, approved templates and private managed files remain external staging dependencies. Production stays locked; no deployment is authorized.
+
+## Connected redesign integration check, 29 December 2026
+
+The current uncommitted frontend design was built in training mode and verified against a fresh synthetic Compose/PostgreSQL database. The full project browser walkthrough passed across all four roles; the outdated sample refill name in its assertions was aligned with Metformin. Lint, all five web tests and the connected training build passed. An unauthenticated workspace request still returns 401. The temporary test database and volumes were removed; a separate synthetic-only connected preview remains available locally for review. Backend contracts, real data, external messaging and real payments were not changed or used. No commit or push was made. See HANDOFF.md and acceptance/evidence/2026-12-29-design-integration.md.
+
+## Requested local review verified, 29 December 2026
+
+The three local implementation commits are under focused testing followed by the complete CI sequence. Existing focused checks passed. Two added regressions demonstrated incorrect virtual debits after reservation or pack expiry before the worker processed them. The payment endpoints now check expiry under the order lock. Ten affected tests passed on fresh PostgreSQL. Owner registration, verification and resend now preserve password spaces, matching sign-in. All 20 registration/access checks passed. The focused browser controls, full empty-install journey and complete Compose browser sequence passed. The earlier upload timeout did not recur after the harness began waiting explicitly for the upload response. Frontend CI and database recovery passed. The complete backend suite passed 192 tests in 315.90 seconds. The Python dependency gate reports the existing Pillow finding, and the current release-image gate fails with 1 CRITICAL and 94 HIGH findings. No listed fixed versions were reported. Fix commits a9fad70 and 0fa73b9 are local. Exact commands and results are in acceptance/evidence/2026-12-29-local-verification.md. Functional verification passed, while overall CI remains failed at its dependency and image gates. No push, merge or deployment has been made.
+
+## New-control integration saved
+
+Opening inventory, delivery acceptance/totals, notification read/unread controls and saved communication mappings are implemented in the UI and PostgreSQL. Their focused API and browser checks passed. The new settings fit desktop, tablet and mobile widths. A reproduced navigation overlap was corrected. External messaging activation and public deployment remain disabled. No repeated broad suite or security scan was used for this feature pass.
+
+## Opening inventory and delivery totals
+
+New pharmacies can explicitly record a medicine's initial stock once. Duplicate opening entries are rejected; receipts and adjustments remain available afterward. Dispatch users now see persisted-workspace counts for awaiting dispatch, in-transit, failed, completed and held deliveries. Related focused checks passed. Main milestones are saved locally as 1bd50fa and 9ec7b51; no push or deployment occurred.
+
+## Communication configuration implemented
+
+Organisation owners can now save SMS/WhatsApp template mappings by event and language in their browser. The account/service IDs and mappings persist in PostgreSQL through migration 022 with ownership checks and revision conflicts. This prepares the existing Twilio contract. External sending remains disabled and authentication secrets stay in private operator configuration. The main connected-application milestone is committed locally as 1bd50fa.
+
+## Active implementation, 28 December 2026
+
+The latest owner instruction prioritises missing application features and focused checks. Dynamic organisation, pharmacy, virtual finance and connected-delivery workflows are implemented. Latest additions include notification read/unread filtering, approval notices, pharmacy totals and immutable delivery acceptance through migration 021. Four related checks and TypeScript compilation passed. The broad run was stopped on instruction. Existing completed checks remain baseline evidence; do not repeatedly rerun them. No source was pushed and no public service was deployed. See HANDOFF.md for the next implementation step.
+
+## Current completion integration
+
+The empty-database API journey passed across an independently registered clinic and pharmacy, dynamic staff and medicine setup, genuine virtual debit and delivery settlement. Finance and RC4 regression modules passed 19 tests after the membership join correction. The new bootstrap and reports require their next focused rerun. New UI compilation passes, but browser and real process restart verification are pending. See the current milestone at the top of HANDOFF.md for exact state and next steps.
+
+## Completion assignment Phase A
+
+Explicit proxy trust, client/account login throttling and HTTP validation feedback are implemented. Settings/proxy tests passed 48 checks. Account-access tests passed 13 checks in disposable PostgreSQL. The active brief now requires persistent virtual accounting, with live payment integration outside scope. Next milestone is empty-database organisation onboarding and dynamic catalogue setup.
+
+## Public product work ? 28 December 2026
+
+Integrated reviewed follow-up 08d6bc3 on release/public-readiness with the existing QR changes preserved. Implemented patient worker savepoints, filtered failure metadata and expired opening-lot handling. The combined-branch run finished with 161 passes and one QR regression assertion failure. The QR test omitted the return reason now required by the reviewed parcel flow; its input was corrected and all 19 delivery tests passed on a fresh database. The two new worker and expired-stock regressions passed separately. Four diagnostic tests, five frontend tests, frontend lint, Ruff and the production build passed. The application is still under development for public release. Live payments, authentication hardening, administrative workflows and deployed release verification remain outstanding.
+
 # MedLoop publication, 26 December 2026
+
+## Training QR payment
+
+- Implemented an order-specific QR, simulated payment confirmation, quantity matching at handover and a pharmacy distribution record. Existing cash-on-delivery orders use their original flow.
+- Verified PostgreSQL migration and delivery regression tests in an isolated training database. Passed 13 delivery tests and a Chrome walkthrough across desktop, tablet and mobile viewport sizes. The example recorded ₹120 collected, ₹15 for the courier, ₹5 for MedLoop and ₹100 remaining for the pharmacy.
+- Verified five frontend tests, the training build and the production bundle filter. The focused formatting check passed for all edited frontend files. Full frontend formatting still reports a pre-existing issue in `web/Delivery.tsx`.
+- The full backend suite passed 142 tests. Restarted the local training stack on port 8002, verified migration 013 and the new UI, and confirmed that the existing delivered training order was preserved. Diagnostics found zero project log files.
 
 ## Current outcome
 

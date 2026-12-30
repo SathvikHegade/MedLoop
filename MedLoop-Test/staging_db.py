@@ -23,6 +23,10 @@ APPEND_ONLY = {
     "parcel_events",
     "movements",
     "receipts",
+    "virtual_transfers",
+    "delivery_acceptances",
+    "delivery_pickups",
+    "message_callbacks",
 }
 WORKER_WRITES = {
     "patients",
@@ -51,6 +55,10 @@ WORKER_WRITES = {
     "document_archive_jobs",
     "account_mail_delivery",
     "operational_alerts",
+    "virtual_accounts",
+    "financial_orders",
+    "app_notifications",
+    "delivery_qr",
 }
 
 
