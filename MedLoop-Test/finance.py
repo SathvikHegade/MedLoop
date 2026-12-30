@@ -97,7 +97,23 @@ def transfer(c, key, source, destination, amount, kind, actor, order=None, rever
         (identifier, key, source, destination, amount, kind, order, actor, reversal),
     )
     notify(c, source, key, "Virtual debit recorded", order, identifier)
-    notify(c, destination, key, "Virtual credit recorded", order, identifier)
+    notify(
+        c,
+        destination,
+        key,
+        "Virtual refund credited" if kind == "refund" else "Virtual credit recorded",
+        order,
+        identifier,
+    )
+    if kind in ("payment", "refund"):
+        import notices
+
+        patient = source if kind == "payment" else destination
+        if patient.startswith("patient:"):
+            patient_id = int(patient.split(":")[1])
+            notices.queue(c, patient_id, kind)
+            if kind == "payment":
+                notify(c, patient, "paid:" + str(order), "Virtual payment confirmed", order, identifier)
     return identifier
 
 
@@ -623,7 +639,6 @@ def routes(user):
     def notifications(
         u=Depends(user), before: int = 9223372036854775807, unread_only: bool = False
     ):
-        require(enabled(), 404)
         require(0 < before <= 9223372036854775807, 422, "Invalid notification page.")
         with connect() as c:
             owner = notification_recipient(u)
@@ -641,7 +656,6 @@ def routes(user):
 
     @router.post("/notifications/{identifier}/read")
     def read(identifier: int, body: ReadChoice, u=Depends(user)):
-        require(enabled(), 404)
         with connect() as c:
             require(
                 c.execute(

@@ -57,33 +57,56 @@ def event(c, p, who, action, evidence=None):
         "insert into events(patient,actor,action,evidence) values(%s,%s,%s,%s) returning id",
         (p, who, action, evidence),
     ).fetchone()["id"]
-    if finance.enabled():
-        titles = {
-            "approve": "Prescription review completed",
-            "upload": "Prescription uploaded",
-            "confirm": "Refill order confirmed",
-            "pack": "Order packed",
-            "dispatch": "Order dispatched",
-            "deliver": "Delivery completed",
-            "partial": "Partial delivery recorded",
-            "withdraw": "Consent withdrawn",
-            "refill": "Refill reminder available",
-            "invitation": "Patient invitation created",
-        }
-        title = titles.get(action.split()[0].lower()) if action else None
-        if title:
-            finance.notify(c, "patient:" + str(p), "event:" + str(recorded), title)
-            for member in c.execute(
-                "select login,role from assignments where patient=%s", (p,)
-            ).fetchall():
-                kind = {"pharmacy": "pharmacy", "ops": "delivery"}.get(member["role"], "staff")
-                if member["role"] == "pharmacy":
-                    supplier = c.execute(
-                        "select tenant from staff where login=%s", (member["login"],)
-                    ).fetchone()["tenant"]
-                    finance.notify(c, "pharmacy_org:" + supplier, "event:" + str(recorded), title)
-                    continue
-                finance.notify(c, kind + ":" + member["login"], "event:" + str(recorded), title)
+    titles = {
+        "approve": "Prescription review completed",
+        "upload": "Prescription uploaded",
+        "confirm": "Refill order confirmed",
+        "pack": "Order packed",
+        "dispatch": "Order dispatched",
+        "deliver": "Delivery completed",
+        "partial": "Partial delivery recorded",
+        "withdraw": "Consent withdrawn",
+        "refill": "Refill reminder available",
+        "invitation": "Patient invitation created",
+        "active": "Consent recorded",
+        "declined": "Consent declined",
+        "offer": "Refill ready for review",
+        "cancel": "Order cancelled",
+        "cancel_parcel": "Delivery cancelled",
+        "fail": "Delivery attempt unsuccessful",
+        "retry": "Delivery reattempt scheduled",
+        "skip": "Refill reminder deferred",
+        "pause": "Refill reminders paused",
+        "resume": "Refill reminders resumed",
+        "decline_item": "Refill item declined",
+        "recall": "Prescription recalled",
+        "clarify": "Prescription clarification requested",
+        "reject": "Prescription rejected",
+        "hold": "Order placed on hold",
+        "reservation": "Reservation expired",
+        "expiry": "Order held for expiry review",
+        "return": "Returned packs awaiting quarantine",
+        "messaging": "Messaging preference updated",
+        "requested": "Data request recorded",
+        "privacy": "Privacy request reviewed",
+        "edit": "Refill offer updated",
+        "remaining": "Remaining supply updated",
+        "slot": "Delivery window updated",
+    }
+    title = titles.get(action.split()[0].lower()) if action else None
+    if title:
+        finance.notify(c, "patient:" + str(p), "event:" + str(recorded), title)
+        for member in c.execute(
+            "select login,role from assignments where patient=%s", (p,)
+        ).fetchall():
+            kind = {"pharmacy": "pharmacy", "ops": "delivery"}.get(member["role"], "staff")
+            if member["role"] == "pharmacy":
+                supplier = c.execute(
+                    "select tenant from staff where login=%s", (member["login"],)
+                ).fetchone()["tenant"]
+                finance.notify(c, "pharmacy_org:" + supplier, "event:" + str(recorded), title)
+                continue
+            finance.notify(c, kind + ":" + member["login"], "event:" + str(recorded), title)
 
 
 def notify(c, p, body):

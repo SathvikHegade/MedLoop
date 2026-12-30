@@ -868,11 +868,11 @@ export function Operations({
       ? {
           "Virtual finance":
             "Configure fees and issue ledger-backed virtual funds.",
-          Notifications: "Review operational notifications.",
           "Financial reports":
             "Review recorded payments, settlement and reconciliation.",
         }
       : {}),
+    Notifications: "Review operational notifications.",
     "Audit history": "Recent administrative actions, newest first.",
   };
   const [view, setView] = useState(Object.keys(views)[0]);

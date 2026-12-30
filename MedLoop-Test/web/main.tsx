@@ -485,8 +485,8 @@ function Workspace({ plan }: { plan?: string[] }) {
   }
   if (data.virtual_finance) {
     if (ops || pat || ph) tabs.push(["Virtual wallet", WalletCards]);
-    tabs.push(["Notifications", Bell]);
   }
+  if (!demo) tabs.push(["Notifications", Bell]);
   let visible = patients.filter(
     (x) =>
       (view != "Needs attention" || queue(x)) &&
@@ -1079,7 +1079,7 @@ function Workspace({ plan }: { plan?: string[] }) {
           )}
           {ph && view === "Returns" ? (
             <PartnerReturns api={api} />
-          ) : data.virtual_finance && view === "Notifications" ? (
+          ) : !demo && view === "Notifications" ? (
             <Inbox api={api} />
           ) : data.virtual_finance && view === "Virtual wallet" ? (
             <Wallet api={api} />

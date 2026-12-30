@@ -103,6 +103,7 @@ def test_virtual_payment_and_delivery_conserve_value(case, monkeypatch):
     assert_balanced()
     inbox = patient.get("/api/finance/notifications").json()
     assert inbox["unread"] >= 2
+    assert [n["title"] for n in inbox["items"]].count("Virtual payment confirmed") == 1
     identifier = inbox["items"][0]["id"]
     assert patient.post(f"/api/finance/notifications/{identifier}/read", json={}).is_success
 
@@ -151,6 +152,8 @@ def test_virtual_cancellation_refunds_exactly_once(case, monkeypatch):
     assert patient.get("/api/finance/wallet").json()["balance_paise"] == 100000
     state = patient.get(f"/api/finance/orders/{order}").json()
     assert state["state"] == "refunded" and state["refunded_paise"] == 52000
+    inbox = patient.get("/api/finance/notifications").json()
+    assert [n["title"] for n in inbox["items"]].count("Virtual refund credited") == 1
     assert (
         len(rows("select 1 from virtual_transfers where order_id=%s and kind='refund'", order)) == 1
     )
@@ -247,3 +250,21 @@ def test_notification_read_unread_filter_and_recipient_scope(case, monkeypatch):
     assert unread["unread"] == original["unread"]
     assert patient.post(path, json={"read": "false"}).status_code == 422
     assert patient.get("/api/finance/notifications?before=0").status_code == 422
+
+
+def test_operational_inbox_without_wallet(case, monkeypatch):
+    monkeypatch.setenv("VIRTUAL_FINANCE", "0")
+    x = case.new()
+    tick()
+    order = x.item()
+    x.act("patient", "cancel", order=order)
+    clinic = web()
+    assert clinic.post("/api/login", json=dict(login=case.tenant + "clinic", secret=secret)).is_success
+    inbox = clinic.get("/api/finance/notifications").json()
+    assert {"Refill reminder available", "Refill order confirmed", "Order cancelled"} <= {
+        row["title"] for row in inbox["items"]
+    }
+    key = inbox["items"][0]["id"]
+    assert clinic.post(f"/api/finance/notifications/{key}/read", json={}).is_success
+    assert clinic.get("/api/finance/notifications").json()["unread"] == inbox["unread"] - 1
+    assert clinic.get("/api/finance/wallet").status_code in (403, 404)

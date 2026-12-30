@@ -1,10 +1,18 @@
-"""Nonclinical channel-specific notices. Only the private training transport is enabled."""
+"""Nonclinical channel-specific notices. The worker selects the transport."""
 
 import os
 
 from settings import training
 
 TEXT = {
+    "payment": (
+        "Virtual payment confirmed. No real money moved.",
+        "ವರ್ಚುವಲ್ ಪಾವತಿ ದೃಢಪಟ್ಟಿದೆ. ನಿಜವಾದ ಹಣ ವರ್ಗಾವಣೆಯಾಗಿಲ್ಲ.",
+    ),
+    "refund": (
+        "A refund was credited to your virtual wallet.",
+        "ನಿಮ್ಮ ವರ್ಚುವಲ್ ವಾಲೆಟ್‌ಗೆ ಮರುಪಾವತಿ ಜಮೆಯಾಗಿದೆ.",
+    ),
     "choice": (
         "Your communication preferences are saved. Contact your clinic to change them.",
         "ಸಂಪರ್ಕದ ಆಯ್ಕೆಗಳನ್ನು ಉಳಿಸಲಾಗಿದೆ. ಬದಲಾಯಿಸಲು ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕಿಸಿ.",

@@ -370,16 +370,15 @@ def routes(user):
             audit(c, b.name, u["login"], "organisation " + b.state, r["proof_hash"])
             import finance
 
-            if finance.enabled():
-                for owner in c.execute(
-                    "select login from staff where tenant=%s and role='org_admin'", (b.name,)
-                ).fetchall():
-                    finance.notify(
-                        c,
-                        "staff:" + owner["login"],
-                        "organisation:" + b.name + ":" + str(b.revision),
-                        "Organisation operational status / " + b.state,
-                    )
+            for owner in c.execute(
+                "select login from staff where tenant=%s and role='org_admin'", (b.name,)
+            ).fetchall():
+                finance.notify(
+                    c,
+                    "staff:" + owner["login"],
+                    "organisation:" + b.name + ":" + str(b.revision),
+                    "Organisation operational status / " + b.state,
+                )
             return True
 
     @router.post("/ticket")

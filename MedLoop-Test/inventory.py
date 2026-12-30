@@ -85,8 +85,6 @@ def dashboard(c, u):
 def stock_alert(c, tenant, sku, key):
     import finance
 
-    if not finance.enabled():
-        return
     row = c.execute(
         """select coalesce((select sum(available) from stock_lots l where l.tenant=s.tenant
            and l.sku=s.sku and l.expiry>current_date),case when exists(select 1 from stock_lots x
@@ -101,15 +99,12 @@ def stock_alert(c, tenant, sku, key):
 
 
 def expiry_alerts(c):
-    import finance
-
-    if finance.enabled():
-        c.execute(
-            """insert into app_notifications(recipient,event_key,title)
-               select 'pharmacy_org:'||tenant,'expiry:'||tenant||':'||sku||':'||batch||':'||expiry,
-               'Review expiring batch / '||sku||' / '||batch from stock_lots
-               where available>0 and expiry<=current_date+30 on conflict do nothing"""
-        )
+    c.execute(
+        """insert into app_notifications(recipient,event_key,title)
+           select 'pharmacy_org:'||tenant,'expiry:'||tenant||':'||sku||':'||batch||':'||expiry,
+           'Review expiring batch / '||sku||' / '||batch from stock_lots
+           where available>0 and expiry<=current_date+30 on conflict do nothing"""
+    )
 
 
 def adjust(c, u, b):

@@ -195,10 +195,9 @@ def accept_delivery(c, tenant, order, desk):
     require(recorded["desk"] == desk, "Delivery was accepted by another operator.", 409)
     if created:
         audit(c, tenant, desk, "delivery accepted", order)
-        if finance.enabled():
-            finance.notify(
-                c, "delivery:" + desk, "accept:" + str(order), "Assigned delivery accepted", order
-            )
+        finance.notify(
+            c, "delivery:" + desk, "accept:" + str(order), "Assigned delivery accepted", order
+        )
     return recorded
 
 

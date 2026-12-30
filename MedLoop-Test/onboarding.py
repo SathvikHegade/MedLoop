@@ -124,13 +124,12 @@ def register(body: Registration, request: Request):
         audit(c, name, "applicant", "contact verification requested", email)
         import finance
 
-        if finance.enabled():
-            finance.notify(
-                c,
-                "system:platform",
-                "organisation:" + name,
-                "Organisation registration awaits review",
-            )
+        finance.notify(
+            c,
+            "system:platform",
+            "organisation:" + name,
+            "Organisation registration awaits review",
+        )
     return {
         "message": "Check your contact inbox to verify the organisation. Operational approval follows separately."
     }
