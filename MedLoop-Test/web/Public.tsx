@@ -342,7 +342,7 @@ export function Nav({
             <span className="nav-find-label">Jump to…</span>
             <kbd aria-hidden="true">{shortcut}</kbd>
           </button>
-          <ThemeSwitch choice={theme.choice} onChange={theme.spread} />
+          <ThemeSwitch choice={theme.resolved} onChange={theme.spread} />
         </span>
         <button
           ref={trigger}

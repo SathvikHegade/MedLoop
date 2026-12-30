@@ -46,7 +46,7 @@ with sync_playwright() as pw:
             assert menu.evaluate("e=>document.activeElement===e")
         p.get_by_text("Try a sample refill").first.press("Enter")
         p.get_by_text("Confirm refill").press("Enter")
-        p.get_by_text("Medicine A confirmed").wait_for()
+        p.get_by_text("Metformin confirmed").wait_for()
         if width in [820, 1024]:
             p.close()
             continue

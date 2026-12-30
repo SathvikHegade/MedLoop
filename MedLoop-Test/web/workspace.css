@@ -2724,8 +2724,17 @@ mark {
   .operations > .nav {
     flex-wrap: wrap;
   }
+  /* Keep the compact header height fixed while the menu is open: the theme
+     switch sits inside the opened menu panel instead of wrapping the header. */
   :is(.shell, .operations) .nav:has(.menu[aria-expanded="true"]) .switch {
-    margin-inline: calc(50% - 61px);
+    position: absolute;
+    z-index: 21;
+    top: calc(100% + 20px);
+    inset-inline-start: calc(var(--gutter) + 14px);
+    margin: 0;
+  }
+  :is(.shell, .operations) .nav:has(.menu[aria-expanded="true"]) #navigation {
+    padding-block-start: 66px;
   }
   .shell #navigation,
   .operations #navigation {
