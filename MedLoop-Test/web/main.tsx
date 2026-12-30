@@ -44,10 +44,19 @@ import {
   UserRound,
   ArrowUpDown,
   CircleHelp,
+  ArrowUp,
+  WalletCards,
+  Undo2,
+  QrCode,
+  Bell,
+  type LucideIcon,
 } from "lucide-react";
 import "./theme.css";
 import { AssistedChoices, CourierAssignment, Inventory } from "./Clinical";
 import { daysBetween, deferralRisk, formatDate } from "./reminders";
+import "./design-refresh.css";
+import "./workspace.css";
+import { useCountUp, StatusBar, PrescriptionFile, DocumentImage } from "./ui";
 
 const training = import.meta.env.MODE === "training";
 const patientHash = training ? "#simulator" : "#patient";
@@ -87,6 +96,22 @@ const values = (e) => {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget));
 };
+function CountUp({ value }: { value: number }) {
+  const shown = useCountUp(value);
+  return <>{shown}</>;
+}
+function mark(text: string, term: string) {
+  const needle = term.trim().toLowerCase();
+  const at = needle ? text.toLowerCase().indexOf(needle) : -1;
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark>{text.slice(at, at + needle.length)}</mark>
+      {text.slice(at + needle.length)}
+    </>
+  );
+}
 function Sheet({ children, close }: any) {
   const ref = React.useRef<HTMLDialogElement>(null);
   React.useLayoutEffect(() => {
@@ -114,6 +139,14 @@ function Sheet({ children, close }: any) {
 function Workspace({ plan }: { plan?: string[] }) {
   const opener = React.useRef<HTMLButtonElement>(null);
   const [chosenPharmacy, setChosenPharmacy] = useS("");
+  const [upTop, setUpTop] = useS(false);
+  useEffect(() => {
+    if (demo) document.title = "MedLoop · Staff preview";
+    const onScroll = () => setUpTop(window.scrollY > 360);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   let [data, D] = useS<any>(() =>
       demo ? sampleDirectory(plan || []) : undefined,
     ),
@@ -213,7 +246,12 @@ function Workspace({ plan }: { plan?: string[] }) {
       <X />
     </button>
   );
-  if (data === undefined) return <main>Opening MedLoop…</main>;
+  if (data === undefined)
+    return (
+      <main className="wrap section" role="status">
+        <span className="spinner" aria-hidden="true" /> Opening MedLoop…
+      </main>
+    );
   if (!data)
     return (
       <>
@@ -342,7 +380,8 @@ function Workspace({ plan }: { plan?: string[] }) {
                       : msg}
                 </div>
               )}
-              <button className="go" disabled={busy}>
+              <button className="go" disabled={busy} aria-busy={busy}>
+                {busy && <span className="spinner" aria-hidden="true" />}
                 {busy ? "Signing in…" : "Sign in"} <ArrowRight />
               </button>
               {patient && <a href="#staff">Back to staff sign-in</a>}
@@ -431,41 +470,23 @@ function Workspace({ plan }: { plan?: string[] }) {
           "Recalled",
         ].includes(x.review) ||
         x.recalled;
-  let tabs = ops
-    ? [
-        ["Dispatch", Truck],
-        ...(data.virtual_finance
-          ? [
-              ["Virtual wallet", Package],
-              ["Notifications", MessageCircle],
-            ]
-          : []),
-      ]
+  const tabs: [string, LucideIcon][] = ops
+    ? [["Dispatch", Truck]]
     : pat
-      ? [
-          ["My refills", MessageCircle],
-          ...(data.virtual_finance
-            ? [
-                ["Virtual wallet", Package],
-                ["Notifications", MessageCircle],
-              ]
-            : []),
-        ]
+      ? [["My refills", MessageCircle]]
       : [
           ["Patients", Users],
           ["Needs attention", Clock3],
-          ...(ph
-            ? [
-                ["Inventory", Package],
-                ["Returns", Package],
-              ]
-            : []),
-          ...(ph && training && !data.virtual_finance
-            ? [["QR settlements", Package]]
-            : []),
-          ...(ph && data.virtual_finance ? [["Virtual wallet", Package]] : []),
-          ...(data.virtual_finance ? [["Notifications", MessageCircle]] : []),
         ];
+  if (ph) {
+    tabs.push(["Inventory", Package], ["Returns", Undo2]);
+    if (training && !data.virtual_finance)
+      tabs.push(["QR settlements", QrCode]);
+  }
+  if (data.virtual_finance) {
+    if (ops || pat || ph) tabs.push(["Virtual wallet", WalletCards]);
+    tabs.push(["Notifications", Bell]);
+  }
   let visible = patients.filter(
     (x) =>
       (view != "Needs attention" || queue(x)) &&
@@ -521,6 +542,8 @@ function Workspace({ plan }: { plan?: string[] }) {
     N("");
     M("");
   };
+  const showDetail =
+    !demo && p && detail && !["Virtual wallet", "Notifications"].includes(view);
   const Frame = pat ? React.Fragment : Sheet;
   let title = ["Virtual wallet", "Notifications"].includes(view)
     ? view
@@ -561,9 +584,17 @@ function Workspace({ plan }: { plan?: string[] }) {
           ? "good"
           : ["In review", "Offered", "Packed"].includes(x)
             ? "blue"
-            : ["Closed", "Cancelled"].includes(x)
-              ? "gray"
-              : "")
+            : [
+                  "Clarification",
+                  "Needs upload",
+                  "Expired",
+                  "Recalled",
+                  "Rejected",
+                ].includes(x)
+              ? "warning"
+              : ["Closed", "Cancelled"].includes(x)
+                ? "gray"
+                : "")
       }
     >
       {x}
@@ -742,56 +773,116 @@ function Workspace({ plan }: { plan?: string[] }) {
       </article>
     );
   }
+  const goView = (name: string) => {
+    if (!pat) close();
+    V(name);
+    FilterBy("All statuses");
+    Q("");
+    if (data.query) run(() => load(0, ""));
+  };
+  const signOut = () =>
+    run(async () => {
+      await api("logout", {});
+      location.reload();
+    });
+  const commandEntries = [
+    ...tabs.map(([name]) => ({
+      title: name,
+      hint:
+        name === "Patients"
+          ? "Browse the patient directory"
+          : name === "Needs attention"
+            ? "Review records that need follow-up"
+            : "Open " + name.toLowerCase(),
+      group: "Views",
+      run: () => goView(name),
+    })),
+    ...(clinic
+      ? [
+          {
+            title: "Invite patient",
+            hint: "Create a single-use invitation code",
+            group: "Actions",
+            run: () => {
+              setChosenPharmacy("");
+              N("new");
+            },
+          },
+        ]
+      : []),
+    ...(!demo
+      ? [
+          {
+            title: "Refresh workspace",
+            hint: "Reload the latest records",
+            group: "Actions",
+            run: () => run(() => load()),
+          },
+          {
+            title: "Sign out",
+            hint: "End this session",
+            group: "Account",
+            run: signOut,
+          },
+        ]
+      : [
+          {
+            title: "Refill demo",
+            hint: "Open the sample refill on the home page",
+            group: "Public",
+            href: "#refill",
+          },
+        ]),
+  ];
   return (
     <div className="shell" aria-busy={busy}>
       {!invite && !p && toast}
+      <a
+        className="skip"
+        href="#workspace"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("workspace")?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <Nav
+        collapsible
+        palette={busy ? [] : commandEntries}
         action={
           demo ? (
-            <a className="btn" href="#home">
-              Home <ArrowRight />
+            <a className="btn" href="#home" title="Home">
+              <span>Home</span> <ArrowRight />
             </a>
           ) : (
-            <button
-              onClick={() =>
-                run(async () => {
-                  await api("logout", {});
-                  location.reload();
-                })
-              }
-            >
+            <button title="Sign out" onClick={signOut}>
               <LogOut />
-              Sign out
+              <span>Sign out</span>
             </button>
           )
         }
       >
-        {" "}
-        {tabs.map(([name, Icon]: any) => (
+        {tabs.map(([name, Icon]) => (
           <button
             key={name}
             className={title == name ? "active" : ""}
+            title={name}
             aria-pressed={title === name}
-            onClick={() => {
-              if (!pat) close();
-              V(name);
-              FilterBy("All statuses");
-              Q("");
-              if (data.query) run(() => load(0, ""));
-            }}
+            onClick={() => goView(name)}
           >
             <Icon />
-            {name}
+            <span>{name}</span>
             {name === "Needs attention" && (
               <em>{patients.filter(queue).length}</em>
             )}
           </button>
         ))}
-        {!pat && (
+        {!demo && !pat && (
           <CareContext api={api} current={user.tenant} revision={data} />
         )}
       </Nav>
-      <main>
+      <main id="workspace" tabIndex={-1}>
         <header className="band">
           <div className="wrap section heading">
             <div className="intro">
@@ -806,7 +897,7 @@ function Workspace({ plan }: { plan?: string[] }) {
                   {demo
                     ? view === "Needs attention"
                       ? "These sample prescriptions need a clinic follow-up."
-                      : "These records are fictional. Open Anu Rao to see your sample refill choices."
+                      : "Open Anu Rao’s fictional record to see your refill choices."
                     : ops
                       ? "Manage packed orders and delivery exceptions."
                       : pat
@@ -861,6 +952,23 @@ function Workspace({ plan }: { plan?: string[] }) {
                 className="panel role-overview"
               >
                 <h2>Pharmacy overview</h2>
+                <StatusBar
+                  label="Stock by expiry"
+                  segments={[
+                    [
+                      "Other unexpired",
+                      data.pharmacy_summary.usable -
+                        data.pharmacy_summary.expiring,
+                      "success",
+                    ],
+                    [
+                      "Expiring within 30 days",
+                      data.pharmacy_summary.expiring,
+                      "warning",
+                    ],
+                    ["Expired", data.pharmacy_summary.expired, "error"],
+                  ]}
+                />
                 <dl className="overview-grid">
                   {[
                     ["Medicines", data.pharmacy_summary.products],
@@ -900,6 +1008,20 @@ function Workspace({ plan }: { plan?: string[] }) {
                 className="panel role-overview"
               >
                 <h2>Assigned deliveries</h2>
+                <StatusBar
+                  label="Delivery status"
+                  segments={[
+                    [
+                      "Awaiting dispatch",
+                      data.delivery_summary.packed,
+                      "brand",
+                    ],
+                    ["In transit", data.delivery_summary.moving, "transit"],
+                    ["Completed", data.delivery_summary.delivered, "success"],
+                    ["On hold", data.delivery_summary.held, "warning"],
+                    ["Failed attempts", data.delivery_summary.failed, "error"],
+                  ]}
+                />
                 <dl className="overview-grid">
                   {[
                     ["Awaiting dispatch", data.delivery_summary.packed],
@@ -963,9 +1085,15 @@ function Workspace({ plan }: { plan?: string[] }) {
             <Wallet api={api} />
           ) : ops ? (
             <div className="grid">
-              {orders.length
-                ? orders.map(order)
-                : "No deliveries yet. Packed orders will appear here."}
+              {orders.length ? (
+                orders.map(order)
+              ) : (
+                <div className="empty-state" role="status">
+                  <Truck aria-hidden="true" />
+                  <strong>No deliveries yet</strong>
+                  <p>Packed orders will appear here.</p>
+                </div>
+              )}
               {data.has_more && (
                 <button
                   className="light"
@@ -1019,7 +1147,9 @@ function Workspace({ plan }: { plan?: string[] }) {
                         <Icon />
                       </span>
                       <span>
-                        <strong>{num}</strong>
+                        <strong>
+                          <CountUp value={num} />
+                        </strong>
                         {text === "Patients" ? "All patients" : text}
                       </span>
                       <ChevronRight />
@@ -1029,7 +1159,19 @@ function Workspace({ plan }: { plan?: string[] }) {
                 <article className="list">
                   <div className="row">
                     <h2>Patient directory</h2>
-                    <span className="total">{visible.length}</span>
+                    <span className="total" aria-live="polite">
+                      {visible.length}
+                      <span className="sr-only"> matching patients</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="light mobile-sort"
+                      aria-label="Sort patients alphabetically"
+                      aria-pressed={sort}
+                      onClick={() => Sort(!sort)}
+                    >
+                      <ArrowUpDown aria-hidden="true" />
+                    </button>
                     <form
                       className="directory-query"
                       role="search"
@@ -1108,8 +1250,13 @@ function Workspace({ plan }: { plan?: string[] }) {
                     >
                       <span>
                         <span>
-                          {x.name}
-                          <small>ML-{String(x.id).padStart(4, "0")}</small>
+                          {mark(x.name, search)}
+                          <small>
+                            {mark(
+                              "ML-" + String(x.id).padStart(4, "0"),
+                              search,
+                            )}
+                          </small>
                           <span className="mobileTask">
                             {x.requested
                               ? "Privacy review"
@@ -1142,7 +1289,28 @@ function Workspace({ plan }: { plan?: string[] }) {
                       <ChevronRight />
                     </button>
                   ))}
-                  {!visible.length && <p>No matching patients on this page</p>}
+                  {!visible.length && (
+                    <div className="empty-state" role="status">
+                      <Search aria-hidden="true" />
+                      <strong>No matching patients</strong>
+                      <p>
+                        {data.query
+                          ? "No patient on this page matches that search. Choose Search all to include older records."
+                          : "Try a different name or ID, clear the search, or switch back to all statuses."}
+                      </p>
+                      <button
+                        type="button"
+                        className="light"
+                        onClick={() => {
+                          Q("");
+                          FilterBy("All statuses");
+                          if (data.query) run(() => load(0, ""));
+                        }}
+                      >
+                        Clear search and filters
+                      </button>
+                    </div>
+                  )}
                   {!demo && patients.length >= 100 && (
                     <button
                       onClick={() =>
@@ -1281,7 +1449,47 @@ function Workspace({ plan }: { plan?: string[] }) {
             <SampleDetails person={p} choices={plan} close={close} />
           </Sheet>
         )}
-        {p && detail && !["Virtual wallet", "Notifications"].includes(view) && (
+        {!demo && p && !detail && !pat && (
+          <Sheet close={close}>
+            <section
+              className="panel"
+              aria-busy={busy}
+              aria-label={
+                busy ? "Opening patient record" : "Patient record unavailable"
+              }
+            >
+              <button className="light exit" onClick={close}>
+                Close <X />
+              </button>
+              {busy ? (
+                <>
+                  <div className="skeleton" aria-hidden="true">
+                    <span className="sk-line sk-short" />
+                    <span className="sk-line sk-title" />
+                    <span className="sk-line sk-tag" />
+                    <span className="sk-row" />
+                    <span className="sk-row" />
+                    <span className="sk-block" />
+                  </div>
+                  <span className="sr-only" role="status">
+                    Opening {p.name}’s record…
+                  </span>
+                </>
+              ) : (
+                <>
+                  <h2>Couldn’t open the record</h2>
+                  <p className="problem" role="alert">
+                    {msg || "Check your connection and try again."}
+                  </p>
+                  <button onClick={() => run(() => load(p.id))}>
+                    Try again
+                  </button>
+                </>
+              )}
+            </section>
+          </Sheet>
+        )}
+        {showDetail && (
           <Frame {...(pat ? {} : { close })}>
             {!pat && toast}
             <section
@@ -1473,16 +1681,11 @@ function Workspace({ plan }: { plan?: string[] }) {
                         });
                       }}
                     >
-                      <label>
-                        {training ? "Synthetic prescription" : "Prescription"} ·
-                        PNG or JPEG
-                        <input
-                          type="file"
-                          name="file"
-                          required
-                          accept="image/png,image/jpeg"
-                        />
-                      </label>
+                      <PrescriptionFile
+                        label={
+                          training ? "Synthetic prescription" : "Prescription"
+                        }
+                      />
                       <button>
                         {p.version
                           ? "Replace prescription"
@@ -1498,7 +1701,7 @@ function Workspace({ plan }: { plan?: string[] }) {
                     {!pat && !!p.version && (
                       <details open={ph && p.review == "In review"}>
                         <summary>Original prescription</summary>
-                        <img
+                        <DocumentImage
                           alt={
                             training
                               ? "Synthetic prescription"
@@ -1891,6 +2094,20 @@ function Workspace({ plan }: { plan?: string[] }) {
           </Frame>
         )}
       </main>
+      <button
+        type="button"
+        className={"top-button" + (upTop ? " shown" : "")}
+        aria-label="Back to top"
+        title="Back to top"
+        tabIndex={upTop ? 0 : -1}
+        aria-hidden={!upTop}
+        onClick={() => {
+          window.scrollTo(0, 0);
+          document.getElementById("workspace")?.focus({ preventScroll: true });
+        }}
+      >
+        <ArrowUp aria-hidden="true" />
+      </button>
     </div>
   );
 }
@@ -1957,6 +2174,7 @@ function App() {
     return (
       <div className="offline">
         <Nav
+          demo
           action={
             <a className="btn" href="#home">
               Home

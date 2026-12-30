@@ -21,9 +21,9 @@ const MONTHS = [
 
 export type DemoMedicine = { name: string; days: number };
 export const DEMO_MEDICINES: readonly DemoMedicine[] = [
-  { name: "Medicine A", days: 30 },
-  { name: "Medicine B", days: 45 },
-  { name: "Medicine C", days: 90 },
+  { name: "Metformin", days: 30 },
+  { name: "Amlodipine", days: 45 },
+  { name: "Atorvastatin", days: 90 },
 ];
 
 function utcDate(value: string): Date {

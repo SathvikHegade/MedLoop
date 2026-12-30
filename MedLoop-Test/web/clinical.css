@@ -58,13 +58,13 @@
   color: var(--ink);
 }
 .inventory table {
-  text-align: left;
+  text-align: start;
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
 }
 .inventory table caption {
-  text-align: left;
+  text-align: start;
   padding-bottom: 8px;
   font-weight: 600;
 }
@@ -80,7 +80,7 @@
 }
 .inventory th:last-child,
 .inventory td:last-child {
-  text-align: right;
+  text-align: end;
   width: 5.5em;
 }
 .inventory td strong {
@@ -94,7 +94,7 @@
 .movement summary::after,
 .carrier summary::after {
   content: "+";
-  margin-left: 8px;
+  margin-inline-start: 8px;
 }
 .movement[open] summary::after,
 .carrier[open] summary::after {

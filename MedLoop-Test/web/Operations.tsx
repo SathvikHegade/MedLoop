@@ -879,6 +879,21 @@ export function Operations({
   const [data, setData] = useState<Overview>();
   const [offset, setOffset] = useState(0);
   const { run, busy, feedback, setNotice, clear } = useAction();
+  function changeView(name: string) {
+    clear();
+    setView(name);
+  }
+  useEffect(() => {
+    const selected = document.querySelector<HTMLElement>(
+      ".ops-tabs [aria-pressed=true]",
+    );
+    if (
+      selected &&
+      selected.parentElement!.scrollWidth > selected.parentElement!.clientWidth
+    ) {
+      selected.scrollIntoView({ inline: "nearest", block: "nearest" });
+    }
+  }, [view]);
   async function load(next = offset) {
     const snapshot = await api("control/overview?offset=" + next);
     setOffset(next);
@@ -901,6 +916,16 @@ export function Operations({
   return (
     <div className="operations">
       <Nav
+        palette={
+          busy || !data
+            ? []
+            : Object.entries(views).map(([name, hint]) => ({
+                title: name,
+                hint,
+                group: "Administration",
+                run: () => changeView(name),
+              }))
+        }
         action={
           <button
             disabled={busy}
@@ -936,10 +961,7 @@ export function Operations({
                 disabled={busy || !data}
                 key={name}
                 aria-pressed={name === view}
-                onClick={() => {
-                  clear();
-                  setView(name);
-                }}
+                onClick={() => changeView(name)}
               >
                 {name}
               </button>

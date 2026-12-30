@@ -12,7 +12,7 @@ import {
 test("demo refills use UTC-safe dates and warn about run-out risk", () => {
   const expected = [
     {
-      name: "Medicine A",
+      name: "Metformin",
       days: 30,
       reminder: "2026-06-26",
       runOut: "2026-07-01",
@@ -20,7 +20,7 @@ test("demo refills use UTC-safe dates and warn about run-out risk", () => {
       labels: ["26 June", "1 July", "3 July"],
     },
     {
-      name: "Medicine B",
+      name: "Amlodipine",
       days: 45,
       reminder: "2026-07-11",
       runOut: "2026-07-16",
@@ -28,7 +28,7 @@ test("demo refills use UTC-safe dates and warn about run-out risk", () => {
       labels: ["11 July", "16 July", "18 July"],
     },
     {
-      name: "Medicine C",
+      name: "Atorvastatin",
       days: 90,
       reminder: "2026-08-25",
       runOut: "2026-08-30",
