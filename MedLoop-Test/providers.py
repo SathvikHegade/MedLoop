@@ -18,7 +18,19 @@ class Twilio:
     messaging_service: str
     templates: dict
 
-    def submit(self, transport, channel, number, language, kind, *, verified, allowed):
+    def submit(
+        self,
+        transport,
+        channel,
+        number,
+        language,
+        kind,
+        *,
+        verified,
+        allowed,
+        variables=None,
+        status_callback="",
+    ):
         """Transport owns credentials. Only pre-approved, fixed content templates."""
         template = self.templates.get((channel, language, kind), "")
         if not (
@@ -33,14 +45,27 @@ class Twilio:
         ):
             raise ValueError("Unapproved template or route")
         to = ("whatsapp:" if channel == "whatsapp" else "") + number
+        data = dict(To=to, MessagingServiceSid=self.messaging_service, ContentSid=template)
+        if variables is not None:
+            if not isinstance(variables, dict) or any(
+                not isinstance(key, str) or not isinstance(value, str)
+                for key, value in variables.items()
+            ):
+                raise ValueError("Invalid template variables")
+            data["ContentVariables"] = json.dumps(variables, separators=(",", ":"))
+        if status_callback:
+            if not re.fullmatch(r"https://[^\s\"'<>]{8,300}", status_callback):
+                raise ValueError("Approved callback address required")
+            data["StatusCallback"] = status_callback
         result = transport.post(
             "https://api.twilio.com/2010-04-01/Accounts/" + self.account + "/Messages.json",
-            data=dict(To=to, MessagingServiceSid=self.messaging_service, ContentSid=template),
+            data=data,
             timeout=5,
         )
         result.raise_for_status()
-        mid = result.json().get("sid", "")
-        if not re.fullmatch(r"(SM|MM)[a-fA-F0-9]{32}", mid):
+        response = result.json()
+        mid = response.get("sid") if isinstance(response, dict) else None
+        if not isinstance(mid, str) or not re.fullmatch(r"(SM|MM)[a-fA-F0-9]{32}", mid):
             raise TimeoutError("Unknown submission outcome")
         return mid
 

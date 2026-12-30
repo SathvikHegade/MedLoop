@@ -201,18 +201,45 @@ def accept_delivery(c, tenant, order, desk):
     return recorded
 
 
+def pickup(c, tenant, order, desk):
+    from governance import audit
+
+    accept_delivery(c, tenant, order, desk)
+    require(
+        c.execute(
+            """select 1 from orders o join items i on i.id=o.item
+              join patients p on p.id=i.patient and p.version=i.version
+              join documents d on d.patient=p.id and d.version=i.version
+              where o.id=%s and o.expiry>current_date and d.expires>=current_date
+              and not d.recalled and p.review='Verified'""",
+            (order,),
+        ).fetchone(),
+        "Pack or prescription is no longer valid.",
+        409,
+    )
+    if c.execute(
+        "insert into delivery_pickups(order_id) values(%s) on conflict do nothing returning order_id",
+        (order,),
+    ).fetchone():
+        audit(c, tenant, desk, "pharmacy pickup recorded", order)
+    return c.execute(
+        "select picked_up_at from delivery_pickups where order_id=%s", (order,)
+    ).fetchone()
+
+
 def attach(c, orders, show_carrier=False):
     if not orders:
         return
     rows = c.execute(
         """select z.order_id,z.ref,z.state,z.latest,z.area,z.seen,z.eta,z.observed_by,
         child.ref remainder,child.units outstanding,child.state remainder_state,
-        a.carrier,a.external_ref shipment,d.accepted_at,
+        a.carrier,a.external_ref shipment,d.accepted_at,k.picked_up_at,
         coalesce((select json_agg(json_build_object('channel',channel,'state',state) order by channel)
         from outbox where parcel_event=z.latest),'[]') channels
         from parcels z left join parcels child on child.parent=z.ref
         left join shipment_assignments a on a.ref=z.ref
         left join delivery_acceptances d on d.order_id=z.order_id
+        left join delivery_pickups k on k.order_id=z.order_id
         where z.order_id=any(%s) and z.parent is null""",
         ([o["id"] for o in orders],),
     ).fetchall()

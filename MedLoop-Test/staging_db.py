@@ -25,6 +25,8 @@ APPEND_ONLY = {
     "receipts",
     "virtual_transfers",
     "delivery_acceptances",
+    "delivery_pickups",
+    "message_callbacks",
 }
 WORKER_WRITES = {
     "patients",

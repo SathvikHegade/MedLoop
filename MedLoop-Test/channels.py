@@ -8,6 +8,7 @@ import secrets
 from dataclasses import dataclass
 
 from db import connect
+from settings import live_channel
 
 
 def claim():
@@ -16,10 +17,12 @@ def claim():
             where parcel_event is null and state='leased' and lease_until<now()""")
         return c.execute(
             """update outbox set state='leased',attempts=attempts+1,
+            submission_ref=case when template is not null and channel=any(%s::text[])
+              then replace(gen_random_uuid()::text,'-','') end,
             lease=%s,lease_until=now()+interval '1 minute' where id in
             (select id from outbox where parcel_event is null and state in ('queued','retry') and due_at<=now()
-            order by id limit 25 for update skip locked) returning id,patient,lease,attempts,template""",
-            (secrets.token_hex(16),),
+            order by id limit 25 for update skip locked) returning id,patient,lease,attempts,template,submission_ref""",
+            ([ch for ch in ("sms", "whatsapp") if live_channel(ch)], secrets.token_hex(16)),
         ).fetchall()
 
 
@@ -50,13 +53,20 @@ def reconcile():
             from simulated_inbox i where i.event_id=o.id and o.parcel_event is null and o.state in ('leased','unknown')""")
         # Only local jobs can prove absence by looking into the same durable inbox.
         c.execute("""update outbox set state='retry',lease=null where parcel_event is null and state='unknown'
-          and error_code='lease expired' and provider_id is null and attempts<4""")
+          and error_code='lease expired' and submission_ref is null and provider_id is null and attempts<4""")
 
 
 def drain(deliver=simulate):
     jobs = claim()
     reconcile()
     for job in jobs:
+        if job["submission_ref"]:
+            import notices
+
+            with connect() as c:
+                c.execute("select id from patients where id=%s for update", (job["patient"],))
+                notices.send_approved(c, job)
+            continue
         try:
             accepted = deliver(job)
             state = "simulated" if accepted else "suppressed"

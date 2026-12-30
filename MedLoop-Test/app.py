@@ -18,6 +18,7 @@ import diagnostics
 import finance
 import governance
 import inventory
+import messaging
 import notification_settings
 import onboarding
 import organisation_admin
@@ -60,6 +61,7 @@ async def headers(req: Request, next):
         and req.headers.get("x-medloop") != "1"
         and not req.url.path.startswith("/api/parcel/hooks/")
         and req.url.path != "/api/control/payment-callback"
+        and req.url.path != messaging.HOOK
     ):
         return Response(status_code=403)
     if (
@@ -130,6 +132,7 @@ app.include_router(catalogue.routes(user))
 app.include_router(finance.routes(user))
 app.include_router(organisation_admin.routes(user))
 app.include_router(notification_settings.routes(user))
+app.include_router(messaging.routes())
 app.include_router(partnerships.routes(user))
 
 

@@ -259,7 +259,9 @@ def test_operational_inbox_without_wallet(case, monkeypatch):
     order = x.item()
     x.act("patient", "cancel", order=order)
     clinic = web()
-    assert clinic.post("/api/login", json=dict(login=case.tenant + "clinic", secret=secret)).is_success
+    assert clinic.post(
+        "/api/login", json=dict(login=case.tenant + "clinic", secret=secret)
+    ).is_success
     inbox = clinic.get("/api/finance/notifications").json()
     assert {"Refill reminder available", "Refill order confirmed", "Order cancelled"} <= {
         row["title"] for row in inbox["items"]
@@ -268,3 +270,57 @@ def test_operational_inbox_without_wallet(case, monkeypatch):
     assert clinic.post(f"/api/finance/notifications/{key}/read", json={}).is_success
     assert clinic.get("/api/finance/notifications").json()["unread"] == inbox["unread"] - 1
     assert clinic.get("/api/finance/wallet").status_code in (403, 404)
+
+
+def test_assisted_cod_without_patient_session(case, monkeypatch):
+    from test_app import client
+    from test_rc4 import admin
+
+    monkeypatch.setenv("VIRTUAL_FINANCE", "1")
+    # Provision funds through the same organisation policy and funding API staff use.
+    owner = admin(case.tenant)
+    assert owner.post(
+        "/api/finance/policy",
+        json=dict(
+            tenant=case.tenant,
+            opening_paise=0,
+            delivery_paise=450,
+            platform_paise=50,
+            funding_limit_paise=50000,
+            revision=0,
+        ),
+    ).is_success
+    x = case.new()
+    tick()
+    fund(owner, x.p, 25000)
+    clinic = client(case.tenant + "clinic")
+    offer = x.items()[0]
+    path = f"/api/control/assisted/{x.p}"
+    body = dict(
+        key=str(uuid4()),
+        op="confirm",
+        item=offer["id"],
+        cycle=offer["cycle"],
+        version=1,
+        confirmed=True,
+        evidence="in_person",
+        cod_total_paise=12500,
+    )
+    assert clinic.post(path, json={**body, "cod_total_paise": 12499}).status_code == 409
+    assert not rows("select id from orders where item=%s", offer["id"])
+    for _ in range(2):
+        assert clinic.post(path, json=body).is_success
+    order = rows("select id from orders where item=%s", offer["id"])[0]["id"]
+    assert rows("select method,state from financial_orders where order_id=%s", order) == [
+        dict(method="cod", state="unpaid")
+    ]
+    x.act("pharmacy", "pack", order=order, text="Batch", expiry=END)
+    x.act("ops", "dispatch", order=order)
+    x.act("ops", "deliver", order=order)
+    assert (
+        rows("select settled_paise from financial_orders where order_id=%s", order)[0][
+            "settled_paise"
+        ]
+        == 12500
+    )
+    assert_balanced()

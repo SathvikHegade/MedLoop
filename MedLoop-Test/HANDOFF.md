@@ -1,5 +1,45 @@
 # MedLoop publication handoff
 
+## Provider and delivery completion, 30 December 2026
+
+The approved-staging messaging path is implemented: encrypted verified destinations, organization/template approval checks, SMS and WhatsApp submission, signed Twilio callbacks, STOP opt-out, and notification/delivery status handling. Worker submissions are recorded before network I/O; uncertain outcomes are held for callback/operator review rather than automatically resent. Staff can record virtual COD only after confirming the current order total, and pharmacy pickup is recorded separately from courier acceptance. No real funds are moved.
+
+Verification completed: `TEST_EMPTY_DB=yes python -m pytest -q` passed **200 tests in 217.56 seconds** on disposable PostgreSQL 16. Frontend `npm run lint`, `npm run test:web` (**5 passed**), `npm run build`, and `node tools/bundle_check.mjs` passed. `python -m ruff check .`, `python tools/check_acceptance.py` (**M01–M14 passed**) and `python tools/check_diagnostics.py --workspace` (**0 diagnostic files**) passed. The browser build reported only the existing Lucide `"use client"` bundler warnings.
+
+The messaging tests use an in-process transport; approved Twilio credentials, templates and secret files were unavailable, so no external delivery was attempted. Production deployment remains locked and unauthorized. See [messaging operations](docs/messaging.md) for staging prerequisites.
+
+## Connected design integration verification, 29 December 2026
+
+The current uncommitted UI refresh was built in connected training mode and tested against a newly seeded, isolated Compose/PostgreSQL database. The project browser walkthrough passed for all four roles, covering the public refill deferral, clinic prescription viewing, patient simulator, pharmacy packing and operations delivery. Its outdated sample-name assertions were updated from Medicine A to Metformin. The command menu, staff sign-in surface and unauthenticated `GET /api/work` response (`401`) were also verified.
+
+The staff password field now hides Edge's built-in reveal control so only MedLoop's own show/hide button appears. `npm run lint`, `npm run test:web` (5 tests) and `npm run build:training` passed, and the connected preview was rebuilt; its homepage returns HTTP 200 and unauthenticated `GET /api/work` remains HTTP 401. The browser walkthrough used installed Edge because Playwright's bundled Chromium failed to launch on this host. The end-to-end test database and its volumes were removed afterward; the separate connected preview uses synthetic training data. No backend API or storage contracts changed. No commit, push or deployment was made. See [integration evidence](acceptance/evidence/2026-12-29-design-integration.md).
+
+## Interactive frontend preview, 29 December 2026
+
+Open the local demo at `http://127.0.0.1:5175/`. Choose a sample refill, then follow **Staff preview** and open Anu Rao. The six sample records are fictional. Reloading the page clears the choices. Press Ctrl+K or Command+K to search the available actions. On a phone, open Menu to change the theme.
+
+The frontend now shares light, dark and device themes, navigation, accessible dialogs and loading states. The connected workspace includes a collapsible sidebar, directory filters, prescription upload and image zoom. Pharmacy stock totals count packs nearing expiry only once. The demo opens a single record dialog and has no connected data dependency. No API or storage contracts changed.
+
+Run `npm run dev -- --host 127.0.0.1 --port 5175 --mode demo` from MedLoop-Test to restart the demo. The standalone build for review is in the OS temporary directory under `medloop-ui/MedLoop.html`. The tracked offline file is unchanged.
+
+The production build, lint, CSS formatting and five web tests passed. Chrome checks covered 320, 390, 768, 960, 1024, 1280 and 1440 pixel widths on the landing page and sample directory. The standalone refill walkthrough made no HTTP requests. Browser tests with simulated API responses covered sign-in layout, clinic record loading and retry, image controls, stock and delivery charts, and administration navigation. These checks did not sign in to a live service or upload a real prescription. The build still reports Lucide module directive warnings. Review locally before any commit or deployment.
+
+## Full application design preview, 29 December 2026
+
+The public refill flow, staff workspace and administration-facing surfaces received a distinct sea-glass and deep-teal visual system with coral accents, clear text/status colors, responsive navigation, consistent controls and restrained surfaces. The existing React screens, routes, authentication, API behavior and local assets remain in place. The synthetic staff preview no longer mounts the organization-context selector, preventing a backend request from leaking into the standalone demo.
+
+The built Vite preview is running at `http://127.0.0.1:5175/`. Open `http://127.0.0.1:5175/#directory` for the six fictional staff records. Start it with `npm run dev -- --host 127.0.0.1 --port 5175 --mode demo` from `MedLoop-Test` if the server is no longer running.
+
+Verification passed: `npm run lint`, `npm run test:web` (5 tests), `npm run build`, `npx prettier --check web/design-refresh.css` and `git diff --check`. Browser checks covered 1440px and 390px CSS viewports, the expanding mobile menu, the refill deferral warning (next reminder 18 July, two days after the 16 July run-out estimate), and reduced-motion button transitions (`0s`). No horizontal overflow appeared. These are local UI checks, not backend-connected or production-flow verification.
+
+Desktop and mobile preview screenshots were shown inline during the session. The browser host's file screenshot operation restored its default viewport before capture, so the resulting PNGs did not represent the responsive view and were removed rather than kept as misleading evidence. No commit, push or deployment was made.
+
+## Design refinement preview, 29 December 2026
+
+The shared web theme now uses semantic brand, text, surface, border, focus and status colors; a spacing/radius scale; keyboard-scrollable safe-area-aware dialogs; logical alignment; and pending/pressed feedback. Existing concise headings, Lucide icons, local delivery image, synthetic staff records and flat content sections were retained. The public refill example now uses named sample medicines and clearly states that it is not a prescription or care recommendation.
+
+The local Vite preview is at `http://127.0.0.1:5174/`. Desktop and 390px browser checks passed without horizontal overflow, the sample deferral-risk warning appeared with the expected dates, and reduced-motion mode disables button transitions. `npm run lint`, `npm run test:web` (5 tests) and `npm run build` passed. No backend, real-data, production or hardware-keyboard workflow was exercised. Leave this change uncommitted until the owner reviews the preview.
+
 ## Local verification completed, 29 December 2026
 
 The current instruction is to test commits 1bd50fa, 9ec7b51 and 8451658 on release/public-readiness, fix reproduced defects and run the complete CI sequence after focused checks. This supersedes the earlier instruction to avoid broad testing. No push, merge or deployment is authorised.

@@ -22,6 +22,20 @@ def patient_access():
     return training() or os.getenv("PATIENT_ACCESS", "off") == "invitation"
 
 
+def channel_mode(channel):
+    return os.getenv("DELIVERY_" + channel.upper(), "off")
+
+
+def live_channel(channel):
+    """Approved real provider delivery for one channel. Simulated sends stay training only."""
+    return (
+        mode() == "staging"
+        and os.getenv("RESTRICTED_DEMO") != "1"
+        and channel_mode(channel) == "approved"
+        and os.getenv("EXTERNAL_COMMUNICATIONS") == "approved"
+    )
+
+
 def _bounded_days(name, default):
     value = os.getenv(name, default)
     if not value.isascii() or not value.isdigit() or not 1 <= int(value) <= 365:
@@ -107,10 +121,22 @@ def validate():
             raise RuntimeError("Invalid account email port")
     for ch in ("SMS", "WHATSAPP"):
         flag = os.getenv("DELIVERY_" + ch, "off")
-        if flag not in ("simulate", "off") or (flag == "simulate" and not training()):
+        if flag == "simulate":
+            if not training():
+                raise RuntimeError("External parcel delivery is locked")
+            if not Path(os.getenv("DELIVERY_PRIVATE_DIR", "")).is_absolute():
+                raise RuntimeError("Missing private simulator storage")
+        elif flag == "approved":
+            # Live messaging needs an explicit external-communications approval and
+            # managed provider credentials; training never permits real sends.
+            if not live_channel(ch.lower()):
+                raise RuntimeError("External parcel delivery is locked")
+        elif flag != "off":
             raise RuntimeError("External parcel delivery is locked")
-        if flag == "simulate" and not Path(os.getenv("DELIVERY_PRIVATE_DIR", "")).is_absolute():
-            raise RuntimeError("Missing private simulator storage")
+    if any(live_channel(ch) for ch in ("sms", "whatsapp")):
+        from messaging import validate_configuration
+
+        validate_configuration()
     if not training() and os.getenv("DELIVERY_PRIVATE_DIR"):
         raise RuntimeError("Private test transport forbidden")
     for source in ("STAFF", "COURIER"):

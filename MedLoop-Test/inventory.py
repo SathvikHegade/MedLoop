@@ -48,6 +48,7 @@ class Assistance(Strict):
     item: int = 0
     cycle: int = 0
     confirmed: Literal[True]
+    cod_total_paise: int | None = Field(default=None, strict=True, gt=0)
 
 
 def dashboard(c, u):
@@ -282,7 +283,11 @@ def routes(user):
         require(u["role"] == "clinic")
         with connect() as c:
             lock(c, u, patient)
-            fingerprint = digest(b.model_dump_json())
+            fingerprint = digest(
+                b.model_dump_json(
+                    exclude={"cod_total_paise"} if b.cod_total_paise is None else set()
+                )
+            )
             created = c.execute(
                 """insert into phone_actions(id,tenant,patient,actor,action,evidence,fingerprint)
               values(%s,%s,%s,%s,%s,%s,%s) on conflict do nothing returning id""",
@@ -307,7 +312,19 @@ def routes(user):
                     409,
                     "Verify the current phone first.",
                 )
-            change(
+            if b.cod_total_paise is not None:
+                import finance
+
+                require(b.op == "confirm" and finance.enabled(), 422)
+                require(
+                    c.execute(
+                        "select 1 from items where patient=%s and id=%s and cycle=%s and status='Offered'",
+                        (patient, b.item, b.cycle),
+                    ).fetchone(),
+                    409,
+                    "The offer has changed.",
+                )
+            order = change(
                 c,
                 dict(tenant=u["tenant"], role="patient", login=u["login"], patient=patient),
                 patient,
@@ -316,6 +333,15 @@ def routes(user):
                 ),
                 assisted_evidence=b.evidence,
             )
+            if b.cod_total_paise is not None:
+                row = finance.financial_order(c, order)
+                require(
+                    row and finance.total(row) == b.cod_total_paise,
+                    409,
+                    "The total changed. Refresh and confirm the new amount with the patient.",
+                )
+                c.execute("update financial_orders set method='cod' where order_id=%s", (order,))
+                audit(c, u["tenant"], u["login"], "patient authorised virtual COD", order)
             audit(c, u["tenant"], u["login"], "assisted " + b.op, b.key)
             return True
 

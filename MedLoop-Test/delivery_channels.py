@@ -1,4 +1,4 @@
-"""Parcel partition of the durable outbox. Local providers, no outbound network."""
+"""Parcel partition of the durable outbox. Simulated or explicitly approved providers."""
 
 import os
 import secrets
@@ -8,7 +8,7 @@ from db import connect
 from delivery_contacts import contact, scope
 from delivery_text import COPY, compose, segments
 from parcels import issue
-from settings import training
+from settings import live_channel, training
 
 
 @dataclass(frozen=True)
@@ -54,8 +54,8 @@ class WhatsApp(PrivateProvider):
 PROVIDERS = {"sms": SMS(), "whatsapp": WhatsApp()}
 
 
-def attempt(c, oid, providers):
-    # Lock in the same order as consent and dispatch. Delivery is a local DB write.
+def attempt(c, oid, providers, submission_ref=None):
+    # Serialize the final permission check with withdrawal and dispatch.
     p = c.execute(
         """select p.* from patients p join outbox o on p.id=o.patient and p.tenant=o.tenant
          where o.id=%s for update of p skip locked""",
@@ -65,8 +65,9 @@ def attempt(c, oid, providers):
         return
     job = c.execute(
         """select * from outbox where id=%s and parcel_event is not null
-        and state in ('queued','unknown','retry') and due_at<=clock_timestamp() for update""",
-        (oid,),
+        and ((state in ('queued','unknown','retry') and due_at<=clock_timestamp() and %s::text is null)
+             or (state='leased' and submission_ref=%s)) for update""",
+        (oid, submission_ref, submission_ref),
     ).fetchone()
     if not job:
         return
@@ -77,7 +78,8 @@ def attempt(c, oid, providers):
         c.execute(
             """update outbox set state=%s,error_code=%s,provider_id=%s,
           sent=case when %s then now() end,
-          due_at=case when %s='unknown' then now()+interval '30 seconds'
+          due_at=case when %s='unknown' then
+            case when submission_ref is null then now()+interval '30 seconds' else 'infinity' end
           else now()+interval '2 seconds'*power(2,attempts) end where id=%s""",
             (state, reason, mid, mid is not None, state, oid),
         )
@@ -85,6 +87,9 @@ def attempt(c, oid, providers):
             issue(c, ref, ch, reason)
 
     if job["state"] == "unknown":
+        if job["submission_ref"]:
+            c.execute("update outbox set due_at='infinity' where id=%s", (oid,))
+            return
         mid = adapter.lookup(c, oid)
         if mid:
             finish("simulated", None, mid)
@@ -110,6 +115,12 @@ def attempt(c, oid, providers):
         return finish("suppressed", "Assignment changed")
     if not r or not r[ch] or not r[ch + "_at"] or r["version"] != job["contact_version"]:
         return finish("suppressed", "Check permission")
+    if submission_ref:
+        import messaging
+
+        if not p["messaging"]:
+            return finish("suppressed", "Check permission")
+        return finish(*messaging.deliver(c, job, r, z["kind"]))
     if not training() or os.getenv("DELIVERY_" + ch.upper(), "off") != "simulate":
         return finish("suppressed", "Channel paused")
     if adapter.channel != ch or not adapter.approved or z["kind"] not in COPY:
@@ -138,8 +149,26 @@ def attempt(c, oid, providers):
 
 def drain(providers=None):
     with connect() as c:
-        jobs = c.execute("""select id from outbox where parcel_event is not null and
+        expired = c.execute("""update outbox set state='unknown',due_at='infinity',
+          error_code='Check provider outcome' where parcel_event is not null and state='leased'
+          and lease_until<now() returning parcel_ref,channel""").fetchall()
+        for item in expired:
+            issue(c, item["parcel_ref"], item["channel"], "Check provider outcome")
+        jobs = c.execute("""select id,channel from outbox where parcel_event is not null and
           state in ('queued','retry','unknown') and due_at<=clock_timestamp() order by due_at,id limit 50""").fetchall()
     for job in jobs:
+        ref = None
+        if live_channel(job["channel"]):
+            # Commit the unique attempt before network I/O. A crash must never requeue it.
+            ref = secrets.token_hex(16)
+            with connect() as c:
+                if not c.execute(
+                    """update outbox set state='leased',submission_ref=%s,attempts=attempts+1,
+                       lease_until=now()+interval '1 minute'
+                       where id=%s and state in ('queued','retry') and due_at<=clock_timestamp()
+                       returning id""",
+                    (ref, job["id"]),
+                ).fetchone():
+                    continue
         with connect() as c:
-            attempt(c, job["id"], providers or PROVIDERS)
+            attempt(c, job["id"], providers or PROVIDERS, ref)

@@ -8,7 +8,7 @@ from settings import validate
 @pytest.fixture
 def environment(monkeypatch):
     for name in list(os.environ):
-        if name.startswith(("MEDLOOP_", "ACCOUNT_", "SMTP_", "DELIVERY_")) or name in {
+        if name.startswith(("MEDLOOP_", "ACCOUNT_", "SMTP_", "DELIVERY_", "TWILIO_", "CONTACT_KEY_")) or name in {
             "DATABASE_URL",
             "DATABASE_URL_FILE",
             "PUBLIC_ORIGIN",

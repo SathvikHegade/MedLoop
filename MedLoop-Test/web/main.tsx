@@ -628,11 +628,9 @@ function Workspace({ plan }: { plan?: string[] }) {
             ? ""
             : " · ₹" +
               o.amount +
-              (training
-                ? data.virtual_finance
-                  ? " · Virtual transaction"
-                  : " · Simulated pay on delivery"
-                : " · Pay on delivery")}
+              (data.virtual_finance
+                ? " · Virtual transaction"
+                : " · Simulated pay on delivery")}
         </p>
         {o.owner && (
           <p>
@@ -668,9 +666,36 @@ function Workspace({ plan }: { plan?: string[] }) {
             >
               Accept delivery
             </button>
-            <small>Dispatching also records acceptance.</small>
+            <small>
+              Dispatch also confirms acceptance and pharmacy pickup.
+            </small>
           </div>
         )}
+        {o.parcel?.picked_up_at && (
+          <p>
+            Collected from pharmacy /{" "}
+            {new Date(o.parcel.picked_up_at).toLocaleString()}
+          </p>
+        )}
+        {ops &&
+          o.status === "Packed" &&
+          o.parcel?.accepted_at &&
+          !o.parcel.picked_up_at && (
+            <button
+              onClick={() => {
+                if (
+                  confirm("Have you collected this parcel from the pharmacy?")
+                )
+                  void save(
+                    "parcel/pickup/" + o.parcel.ref,
+                    {},
+                    "Pharmacy pickup recorded.",
+                  );
+              }}
+            >
+              Record pharmacy pickup
+            </button>
+          )}
         {ops && o.parcel && <CourierAssignment parcel={o.parcel} save={save} />}
         {training &&
           !data.virtual_finance &&
@@ -1525,12 +1550,14 @@ function Workspace({ plan }: { plan?: string[] }) {
                   person={p}
                   items={detail.items}
                   fees={offerFees}
+                  virtualFinance={data.virtual_finance}
                   today={detail.today}
                   save={save}
                 />
               )}
               {clinic && detail.delivery_contact && (
                 <Contact
+                  key={p.id}
                   initial={detail.delivery_contact}
                   patient={p.id}
                   api={api}

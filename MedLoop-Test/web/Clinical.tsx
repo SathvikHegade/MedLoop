@@ -39,6 +39,7 @@ export function AssistedChoices({
   items,
   today,
   fees = 0,
+  virtualFinance = false,
   save,
 }: {
   person: {
@@ -51,6 +52,7 @@ export function AssistedChoices({
   items: Offer[];
   today?: string;
   fees?: number;
+  virtualFinance?: boolean;
   save: Save;
 }) {
   const [op, choose] = useState("");
@@ -101,8 +103,12 @@ export function AssistedChoices({
       op === "messaging" ? !person.messaging : fields.has("messaging");
     const choice = choices.find(([id]) => id === op);
     if (!choice || (refill && !offer)) return;
+    const cod =
+      virtualFinance && op === "confirm" && fields.get("payment") === "cod";
     const summary = refill
-      ? terms + skipCaveat
+      ? terms +
+        skipCaveat +
+        (cod ? " Debit the virtual wallet at handover." : "")
       : op === "consent"
         ? messaging
           ? "Optional messages allowed."
@@ -117,6 +123,9 @@ export function AssistedChoices({
         version: person.version,
         evidence: fields.get("evidence"),
         confirmed: fields.has("confirmed"),
+        ...(cod
+          ? { cod_total_paise: offer.quantity * offer.quoted * 100 + fees }
+          : {}),
         ...(refill ? { item: offer.id, cycle: offer.cycle } : {}),
         ...(["messaging", "consent"].includes(op) ? { messaging } : {}),
       }),
@@ -205,9 +214,25 @@ export function AssistedChoices({
               </select>
             </label>
             <p role="status" className="problem">
-              {terms} Review payment options after reservation.
+              {terms}
             </p>
           </>
+        )}
+        {virtualFinance && op === "confirm" && (
+          <label>
+            Patient’s payment choice
+            <select name="payment" defaultValue="" required>
+              <option value="" disabled>
+                Choose with the patient
+              </option>
+              <option value="cod">
+                Virtual wallet debit at handover (no patient sign-in)
+              </option>
+              <option value="online">
+                Patient signs in to pay or choose a method
+              </option>
+            </select>
+          </label>
         )}
         {op === "withdraw" && (
           <p className="problem">

@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from "react";
 import { Truck, CheckCircle, MessageSquare } from "lucide-react";
 const channels = ["sms", "whatsapp"];
 const title = (v) => (v === "sms" ? "SMS" : "WhatsApp");
-const training = import.meta.env.MODE === "training";
 const defaultAreas = [
   "Indiranagar",
   "Domlur",
@@ -34,7 +33,9 @@ export function Contact({ initial, patient, api }) {
       form.reset();
       setMessage(
         op === "start"
-          ? "Verification code sent to the private test inbox. It expires in five minutes."
+          ? result.simulated
+            ? "Verification code sent to the private test inbox. It expires in five minutes."
+            : "The provider accepted the code request. The code expires in five minutes."
           : op === "verify"
             ? "Channel verified. Record the patient’s choices below."
             : "Delivery choices saved.",
@@ -56,8 +57,9 @@ export function Contact({ initial, patient, api }) {
         Delivery updates
       </summary>
       <p>
-        Verify each channel the patient requests. Permission covers parcel
-        updates only. No app or patient login is needed.
+        Ask the patient for permission to send refill, virtual payment and
+        delivery updates. Verify each requested channel. No app or patient login
+        is needed.
       </p>
       <p>
         <strong>
@@ -86,7 +88,10 @@ export function Contact({ initial, patient, api }) {
           </p>
         )}
       </div>
-      {training && (
+      {!contact.available?.length && (
+        <p>Messaging is paused. You can still turn off existing permissions.</p>
+      )}
+      {contact.available?.length > 0 && (
         <form
           aria-busy={busy}
           onSubmit={(e) => {
@@ -111,22 +116,35 @@ export function Contact({ initial, patient, api }) {
           }}
         >
           <label>
-            Fictional mobile number
+            {contact.simulated
+              ? "Fictional mobile number"
+              : "Indian mobile number"}
             <input
               type="tel"
               name="mobile"
               autoComplete="off"
-              pattern="[+]91000000[0-9]{4}"
-              placeholder="+91000000XXXX"
+              pattern={
+                contact.simulated ? "[+]91000000[0-9]{4}" : "[+]91[6-9][0-9]{9}"
+              }
+              placeholder={
+                contact.simulated ? "+91000000XXXX" : "+91XXXXXXXXXX"
+              }
               required
             />
-            <small>Use +91000000 followed by four test digits.</small>
+            <small>
+              {contact.simulated
+                ? "Use +91000000 followed by four test digits."
+                : "Use +91 followed by ten digits."}
+            </small>
           </label>
           <label>
             Verify by
             <select name="channel">
-              <option value="sms">SMS</option>
-              <option value="whatsapp">WhatsApp</option>
+              {contact.available.map((ch) => (
+                <option key={ch} value={ch}>
+                  {title(ch)}
+                </option>
+              ))}
             </select>
           </label>
           <label className="choice">
@@ -136,7 +154,7 @@ export function Contact({ initial, patient, api }) {
           <button disabled={busy}>Send verification code</button>
         </form>
       )}
-      {contact.channel && (
+      {contact.channel && contact.available?.includes(contact.channel) && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -190,7 +208,10 @@ export function Contact({ initial, patient, api }) {
             <label className="choice" key={ch}>
               <input
                 type="checkbox"
-                disabled={!contact[ch + "_at"]}
+                disabled={
+                  !contact[ch + "_at"] ||
+                  (!contact[ch] && !contact.available?.includes(ch))
+                }
                 name={ch}
                 defaultChecked={contact[ch]}
               />

@@ -13,9 +13,13 @@ type Settings = {
   revision: number;
   events: string[];
   email_configured: boolean;
+  approved_channels: string[];
 };
 type API = (path: string, body?: object) => Promise<any>;
 const labels: Record<string, string> = {
+  verify: "Verification code",
+  payment: "Virtual payment confirmed",
+  refund: "Virtual refund credited",
   choice: "Communication preferences",
   reminder: "Refill reminder",
   confirmed: "Order confirmed",
@@ -95,9 +99,14 @@ export function Communications({ api }: { api: API }) {
         </button>
       </div>
       <p>
-        External SMS and WhatsApp delivery is disabled. Save your approved
-        template references here to prepare the connection. Saving sends no
-        messages.
+        {data?.approved_channels?.length
+          ? "Operator-enabled channels: " +
+            data.approved_channels
+              .map((ch) => (ch === "sms" ? "SMS" : "WhatsApp"))
+              .join(", ") +
+            ". Only approved mappings can send."
+          : "External SMS and WhatsApp delivery is disabled."}{" "}
+        Save approved template references here. Saving sends no messages.
       </p>
       <p>
         Keep authentication secrets in the operator's private configuration. Do
@@ -221,7 +230,7 @@ export function Communications({ api }: { api: API }) {
               <button
                 type="button"
                 className="light"
-                disabled={data.templates.length >= 52}
+                disabled={data.templates.length >= data.events.length * 4}
                 onClick={() =>
                   update({
                     ...data,

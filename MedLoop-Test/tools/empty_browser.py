@@ -551,6 +551,10 @@ def run():
                 expect(
                     courier.get_by_role("button", name="Accept delivery", exact=True)
                 ).to_have_count(0)
+                courier.get_by_role("button", name="Record pharmacy pickup", exact=True).click()
+                expect(
+                    courier.get_by_text("Collected from pharmacy /", exact=False)
+                ).to_be_visible()
                 courier.get_by_role("button", name="Dispatch", exact=True).last.click()
                 expect(
                     dashboard.locator("div")
@@ -604,6 +608,12 @@ def run():
                     assert (
                         connection.execute("select status from items").fetchone()["status"]
                         == "Scheduled"
+                    )
+                    assert (
+                        connection.execute("select count(*) n from delivery_pickups").fetchone()[
+                            "n"
+                        ]
+                        == 1
                     )
                     assert connection.execute("select qty from stock").fetchone()["qty"] == 9
                 assert not errors, "Browser runtime errors occurred"

@@ -10,6 +10,7 @@ from pydantic import Field, model_validator
 from db import connect
 from governance import Strict, audit, require, verify_admin
 from providers import Twilio
+from settings import live_channel
 
 EVENTS = (
     "choice",
@@ -25,6 +26,9 @@ EVENTS = (
     "partial",
     "deliver",
     "cancel",
+    "verify",
+    "payment",
+    "refund",
 )
 
 
@@ -39,7 +43,7 @@ class Configuration(Strict):
     revision: int = Field(strict=True, ge=0)
     account_sid: str = Field(default="", pattern=r"^(AC[0-9a-fA-F]{32})?$")
     messaging_service: str = Field(default="", pattern=r"^(MG[0-9a-fA-F]{32})?$")
-    templates: list[Template] = Field(default_factory=list, max_length=52)
+    templates: list[Template] = Field(default_factory=list, max_length=len(EVENTS) * 4)
 
     @model_validator(mode="after")
     def complete(self):
@@ -88,7 +92,10 @@ def routes(user):
             return dict(
                 row or dict(account_sid="", messaging_service="", templates=[], revision=0),
                 events=EVENTS,
-                external_delivery="disabled",
+                external_delivery="approved"
+                if any(live_channel(ch) for ch in ("sms", "whatsapp"))
+                else "disabled",
+                approved_channels=[ch for ch in ("sms", "whatsapp") if live_channel(ch)],
                 email_configured=os.getenv("ACCOUNT_EMAIL") == "smtp",
             )
 
@@ -124,7 +131,9 @@ def routes(user):
                 c, u["tenant"], u["login"], "communication templates configured", body.revision + 1
             )
             return {
-                "message": "Communication settings saved. External delivery remains disabled.",
+                "message": "Communication settings saved. No message sent."
+                if any(live_channel(ch) for ch in ("sms", "whatsapp"))
+                else "Communication settings saved. External delivery remains disabled.",
                 "revision": body.revision + 1,
             }
 

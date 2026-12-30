@@ -43,11 +43,9 @@ def queue(c, p, kind):
     )
 
 
-def submit(c, job):
-    from delivery_channels import PROVIDERS
-
-    row = c.execute(
-        """select o.channel,o.template,r.route,r.language from outbox o join patients p on p.id=o.patient
+def permitted(c, job):
+    return c.execute(
+        """select o.*,r.route,r.language,r.sealed_destination from outbox o join patients p on p.id=o.patient
       join delivery_scope s on s.patient=p.id and s.tenant=o.tenant
       join delivery_contacts r on r.patient=p.id and r.version=o.contact_version
       where o.id=%s and o.lease=%s and o.state='leased' and p.messaging and p.consent='Active'
@@ -55,6 +53,27 @@ def submit(c, job):
            (o.channel='whatsapp' and r.whatsapp and r.whatsapp_at is not null)) for update of o""",
         (job["id"], job["lease"]),
     ).fetchone()
+
+
+def send_approved(c, job):
+    import messaging
+
+    row = permitted(c, job)
+    state, reason, mid = ("suppressed", "Check permission", None)
+    if row:
+        state, reason, mid = messaging.deliver(c, row, row, row["template"])
+    c.execute(
+        """update outbox set state=%s,error_code=%s,provider_id=%s,
+           sent=case when %s then now() end,due_at=now()+interval '2 seconds'*power(2,attempts)
+           where id=%s and lease=%s and state='leased'""",
+        (state, reason, mid, mid is not None, job["id"], job["lease"]),
+    )
+
+
+def submit(c, job):
+    from delivery_channels import PROVIDERS
+
+    row = permitted(c, job)
     if not row or not training() or os.getenv("DELIVERY_" + row["channel"].upper()) != "simulate":
         return None
     content = TEXT[row["template"]][int(row["language"] == "Kannada")]

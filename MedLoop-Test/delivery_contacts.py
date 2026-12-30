@@ -11,8 +11,9 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+import messaging
 from db import digest
-from settings import training
+from settings import channel_mode, live_channel, training
 
 CHANNELS = ("sms", "whatsapp")
 Channel = Literal["sms", "whatsapp"]
@@ -24,7 +25,7 @@ class Strict(BaseModel):
 
 
 class Start(Strict):
-    mobile: str = Field(pattern=Phone)
+    mobile: str = Field(pattern=r"^\+91[0-9]{10}$")
     channel: Channel
     revision: int = Field(ge=0)
     requested: Literal[True]
@@ -55,6 +56,9 @@ def directory():
 
 
 def key(tenant, purpose):
+    if not training():
+        secret = messaging.contact_key()
+        return hmac.digest(secret, (purpose + "\0" + tenant).encode(), "sha256")
     root = directory()
     path = root / "routing.key"
     if not path.exists():
@@ -73,7 +77,10 @@ def key(tenant, purpose):
 
 
 def route(tenant, mobile):
-    require(re.fullmatch(Phone, mobile), "Use a fictional training destination", 422)
+    if training():
+        require(re.fullmatch(Phone, mobile), "Use a fictional training destination", 422)
+    else:
+        require(re.fullmatch(messaging.NUMBER, mobile), "Check the Indian mobile number.", 422)
     return hmac.new(key(tenant, "destination"), mobile.encode(), hashlib.sha256).hexdigest()
 
 
@@ -90,7 +97,17 @@ def contact(c, p):
     return c.execute("select * from delivery_contacts where patient=%s", (p,)).fetchone()
 
 
+def available():
+    return [
+        ch for ch in CHANNELS if live_channel(ch) or training() and channel_mode(ch) == "simulate"
+    ]
+
+
 def public(row):
+    return dict(_masked(row), available=available(), simulated=training())
+
+
+def _masked(row):
     if not row:
         return dict(revision=0, sms=False, whatsapp=False, language="English", version=0)
     return {
@@ -130,8 +147,8 @@ def rate(c, bucket):
 def record(c, row, actor, reason, channels=CHANNELS):
     for ch in channels:
         c.execute(
-            """insert into delivery_choices(tenant,patient,version,channel,allowed,actor,reason,language)
-          values(%s,%s,%s,%s,%s,%s,%s,%s)""",
+            """insert into delivery_choices(tenant,patient,version,channel,allowed,actor,reason,language,purpose)
+          values(%s,%s,%s,%s,%s,%s,%s,%s,'refill, virtual payment and parcel updates')""",
             (
                 row["tenant"],
                 row["patient"],
@@ -156,13 +173,24 @@ def start(c, r, u, b):
     current = contact(c, p)
     check_revision(current, b)
     require(
-        os.getenv("DELIVERY_" + b.channel.upper(), "off") == "simulate",
+        b.channel in available(),
         "Channel paused. Ask the clinic to follow up.",
         409,
     )
+    require(r["messaging"], "Record messaging consent before requesting a code.", 409)
     token = route(t, b.mobile)
     for k in ("patient:" + str(p), "route:" + token, "staff:" + u["login"]):
         rate(c, k + ":" + b.channel)
+    # Roll back the replacement challenge on provider failure, but retain the rate counters.
+    try:
+        with c.transaction():
+            return issue_code(c, r, u, b, current, token)
+    except messaging.VerificationFailure as error:
+        return error
+
+
+def issue_code(c, r, u, b, current, token):
+    t, p = r["tenant"], r["id"]
     if not current or current["route"] != token:
         current = c.execute(
             """insert into delivery_contacts(tenant,patient,version,route,suffix,language)
@@ -172,6 +200,11 @@ def start(c, r, u, b):
             (t, p, token, b.mobile[-2:], r["language"]),
         ).fetchone()
         record(c, current, u["login"], "destination reset")
+    if live_channel(b.channel):
+        c.execute(
+            "update delivery_contacts set sealed_destination=%s where patient=%s",
+            (messaging.seal(t, p, b.mobile), p),
+        )
     code = f"{secrets.randbelow(1000000):06}"
     binding = f"{p}/{current['version']}/{b.channel}/"
     proof = hmac.new(key(t, "proof"), (binding + code).encode(), "sha256").hexdigest()
@@ -180,9 +213,12 @@ def start(c, r, u, b):
        attempts=0,channel=%s,revision=revision+1 where patient=%s""",
         (proof, b.channel, p),
     )
-    path = directory() / (token + "." + b.channel)
-    with open(path, "w", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
-        f.write(code)
+    if live_channel(b.channel):
+        messaging.send_code(c, t, b.channel, b.mobile, current["language"], code)
+    else:
+        path = directory() / (token + "." + b.channel)
+        with open(path, "w", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
+            f.write(code)
     return public(contact(c, p))
 
 
@@ -192,6 +228,7 @@ def verify(c, r, u, b):
     check_revision(row, b)
     require(row and row["channel"], "Request another verification code.", 409)
     ch = row["channel"]
+    require(ch in available() and r["messaging"], "Verification is paused.", 409)
     proof = hmac.new(
         key(t, "proof"), f"{p}/{row['version']}/{ch}/{b.code}".encode(), "sha256"
     ).hexdigest()
@@ -217,9 +254,15 @@ def verify(c, r, u, b):
 def choose(c, r, u, b):
     row = contact(c, r["id"])
     check_revision(row, b)
+    require(not (b.sms or b.whatsapp) or r["messaging"], "Record messaging consent first.", 409)
     require(
         row and (not b.sms or row["sms_at"]) and (not b.whatsapp or row["whatsapp_at"]),
         "Verify each selected channel first.",
+        409,
+    )
+    require(
+        all(not getattr(b, ch) or row[ch] or ch in available() for ch in CHANNELS),
+        "Channel paused. Ask the clinic to follow up.",
         409,
     )
     row = c.execute(

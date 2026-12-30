@@ -496,7 +496,7 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
     check(status == source)
     reason = owner = next_step = None
     if op == "dispatch":
-        parcels.accept_delivery(c, t, a.order, u["login"])
+        parcels.pickup(c, t, a.order, u["login"])
     if op == "pack":
         funds = finance.financial_order(c, a.order)
         check(

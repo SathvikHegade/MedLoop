@@ -183,7 +183,10 @@ def routes(user):
     @router.post("/contacts/{p}/start")
     def start(p: int, body: contacts.Start, u=Depends(user)):
         with connect() as c:
-            return contacts.start(c, assigned(c, u, p), u, body)
+            result = contacts.start(c, assigned(c, u, p), u, body)
+        if isinstance(result, HTTPException):
+            raise result
+        return result
 
     @router.post("/contacts/{p}/verify")
     def verify(p: int, body: contacts.Verify, u=Depends(user)):
@@ -202,9 +205,7 @@ def routes(user):
         with connect() as c:
             return contacts.choose(c, assigned(c, u, p), u, body)
 
-    @router.post("/accept/{ref}")
-    def accept(ref: str, u=Depends(user)):
-        from parcels import accept_delivery
+    def custody(ref, u, operation):
 
         require(u["role"] == "ops", status=403)
         with connect() as c:
@@ -214,7 +215,19 @@ def routes(user):
             ).fetchone()
             require(item, status=404)
             lock(c, u, item["patient"])
-            return accept_delivery(c, u["tenant"], item["order_id"], u["login"])
+            return operation(c, u["tenant"], item["order_id"], u["login"])
+
+    @router.post("/accept/{ref}")
+    def accept(ref: str, u=Depends(user)):
+        from parcels import accept_delivery
+
+        return custody(ref, u, accept_delivery)
+
+    @router.post("/pickup/{ref}")
+    def pickup(ref: str, u=Depends(user)):
+        from parcels import pickup
+
+        return custody(ref, u, pickup)
 
     @router.post("/dispatch/{ref}")
     def dispatch(ref: str, body: Transition, u=Depends(user)):
