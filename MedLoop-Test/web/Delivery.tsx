@@ -151,7 +151,9 @@ export function Contact({ initial, patient, api }) {
             <input type="checkbox" required name="requested" />
             The patient requested a code on this channel
           </label>
-          <button disabled={busy}>Send verification code</button>
+          <button disabled={busy}>
+            {contact.channel ? "Send code again" : "Send verification code"}
+          </button>
         </form>
       )}
       {contact.channel && contact.available?.includes(contact.channel) && (
