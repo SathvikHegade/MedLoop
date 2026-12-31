@@ -126,7 +126,7 @@ def test_private_schema_keeps_checkpoint_and_runtime_permissions_scoped():
     init()
     with connect() as connection:
         public_count = connection.execute("select count(*) n from public.patients").fetchone()["n"]
-    root = Path(__file__).resolve().parent
+    root = Path(__file__).resolve().parents[1] / "production"
     result = subprocess.run(
         [sys.executable, "-B", "db.py"],
         cwd=root,

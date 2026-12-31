@@ -13,7 +13,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2] / "production"
 sys.path.insert(0, str(root))
 import setup_local as launch  # noqa: E402
 

@@ -11,7 +11,7 @@ from pathlib import Path
 import psycopg
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2] / "production"
 base = conninfo_to_dict(os.environ["DRILL_ADMIN"])
 if base.get("host") not in ("127.0.0.1", "localhost") or os.getenv("MEDLOOP_MODE") != "training":
     sys.exit("Local training administrator required")

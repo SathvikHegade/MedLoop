@@ -403,7 +403,7 @@ def test_a02_expired_or_closed_operator():
 def test_a01_upgrade_preserves_staff():
     from pathlib import Path
 
-    root = Path(__file__).resolve().parent
+    root = Path(__file__).resolve().parents[1] / "production"
     with connect() as c:
         with c.transaction(force_rollback=True):
             c.execute("create schema upgrade_probe")

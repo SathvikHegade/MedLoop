@@ -11,6 +11,8 @@ import pytest
 
 import diagnostics
 
+APP = Path(__file__).resolve().parents[1] / "production"
+
 
 def exercise(env):
     run = subprocess.run(
@@ -33,6 +35,7 @@ for name in ["uvicorn.access", "uvicorn.error", "psycopg.pool", "httpx", "medloo
         capture_output=True,
         check=True,
         env=env,
+        cwd=APP,
         text=True,
     )
     assert run.stdout == "" and "private_marker" not in run.stderr

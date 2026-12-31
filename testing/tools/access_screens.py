@@ -10,7 +10,9 @@ root = Path(__file__).resolve().parents[1]
 out = root / "acceptance/evidence"
 url = os.environ["MEDLOOP_URL"]
 assert urlsplit(url).hostname == "127.0.0.1" and url.endswith("/")
-axe = (root / "node_modules/axe-core/axe.min.js").read_text(encoding="utf8")
+axe = (
+    Path(__file__).resolve().parents[2] / "production/node_modules/axe-core/axe.min.js"
+).read_text(encoding="utf8")
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome")

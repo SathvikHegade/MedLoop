@@ -4,7 +4,7 @@ permissions:
   contents: read
 defaults:
   run:
-    working-directory: MedLoop-Test
+    working-directory: production
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -28,16 +28,20 @@ jobs:
         with:
           node-version: "24"
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
-      - run: npm ci && npm run lint && npm run test:web && npm run build && node tools/bundle_check.mjs
+      - run: npm ci && npm run lint && npm run test:web && npm run build && node ../testing/tools/bundle_check.mjs
       - name: Install Python test dependencies and Chromium
         run: |
-          pip install --only-binary=:all: -r requirements-test.lock
+          pip install --only-binary=:all: -r ../testing/requirements-test.lock
           python -m playwright install --with-deps chromium
       - name: Check source, acceptance evidence and database recovery
+        working-directory: .
         env:
           PG_CLIENT_CONTAINER: ${{ job.services.postgres.id }}
-        run: ruff check . && python tools/check_acceptance.py && python tools/drill.py
+        run: ruff check . && python testing/tools/check_acceptance.py && python testing/tools/drill.py
       - name: Test against fresh CI service
+        working-directory: testing
+        env:
+          PYTHONPATH: ${{ github.workspace }}/production
         run: |
           python -c "from db import connect; c=connect(); db=c.__enter__(); assert not db.execute(\"select 1 from pg_tables where schemaname='public'\").fetchone()"
           TEST_EMPTY_DB=yes python -m pytest -q
@@ -55,17 +59,18 @@ jobs:
           echo "::add-mask::$DEMO_SECRET"
           export MEDLOOP_URL="http://127.0.0.1:$MEDLOOP_PORT/"
           export EVIDENCE="$RUNNER_TEMP"
-          python browser_check.py
-          python tools/conflict.py
-          python tools/restart_review.py
-          python tools/screens.py
-          docker compose exec -T api python - < tools/second_cycle.py
-          python tools/returns.py
+          python ../testing/browser_check.py
+          python ../testing/tools/conflict.py
+          python ../testing/tools/restart_review.py
+          python ../testing/tools/screens.py
+          docker compose exec -T api python - < ../testing/tools/second_cycle.py
+          python ../testing/tools/returns.py
       - if: always()
         run: if [ -f .env ]; then python setup_local.py stop; fi
       - name: Verify the checkout is free of diagnostic files
         if: always()
-        run: python tools/check_diagnostics.py
+        working-directory: .
+        run: python testing/tools/check_diagnostics.py
   release-gates:
     runs-on: ubuntu-latest
     steps:
@@ -83,7 +88,7 @@ jobs:
           docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.0 git --config /repo/.gitleaks.toml --redact --no-banner /repo
       - name: Audit released Python and JavaScript dependencies
         run: |
-          pip install --only-binary=:all: -r requirements-test.lock
+          pip install --only-binary=:all: -r ../testing/requirements-test.lock
           python -m pip_audit -r requirements.lock --no-deps --disable-pip
           npm audit --audit-level=moderate
       - name: Build and inspect the release image

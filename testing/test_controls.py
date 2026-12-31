@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +10,8 @@ from app import app
 from db import account, connect, digest
 from seed import seed
 from test_app import secret
+
+APP = Path(__file__).resolve().parents[1] / "production"
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -28,13 +31,16 @@ def test_m10_crash_between_claim_and_send():
     subprocess.run(
         [sys.executable, "-c", "import os,channels; assert channels.claim(); os._exit(0)"],
         check=True,
+        cwd=APP,
     )
     with connect() as c:
         assert c.execute(
             "update outbox set lease_until=now()-interval '1 second' where id=%s and state='leased' returning id",
             (job,),
         ).fetchone()
-    subprocess.run([sys.executable, "-c", "from channels import drain;drain();drain()"], check=True)
+    subprocess.run(
+        [sys.executable, "-c", "from channels import drain;drain();drain()"], check=True, cwd=APP
+    )
     with connect() as c:
         assert c.execute("select state,attempts from outbox where id=%s", (job,)).fetchone() == {
             "state": "simulated",

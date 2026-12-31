@@ -22,7 +22,7 @@ import httpx
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect, sync_playwright
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2] / "production"
 sys.path.insert(0, str(ROOT))
 PASSWORD = "Synthetic-browser-password-2026"
 phase = "initialisation"

@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from psycopg.conninfo import conninfo_to_dict
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "production"))
 
 from db import connect  # noqa: E402
 from settings import validate  # noqa: E402
@@ -18,7 +18,7 @@ from settings import validate  # noqa: E402
 def create_backup():
     validate()
     destination = Path(os.environ.get("MEDLOOP_BACKUP_DIR", ""))
-    project = Path(__file__).resolve().parents[1]
+    project = Path(__file__).resolve().parents[2] / "production"
     if not destination.is_absolute() or not destination.is_dir():
         raise ValueError("Provision an absolute private backup directory.")
     destination = destination.resolve()

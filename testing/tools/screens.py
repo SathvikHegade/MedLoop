@@ -9,9 +9,9 @@ url = os.environ["MEDLOOP_URL"]
 assert url.startswith("http://127.0.0.1:")
 out = Path(os.getenv("EVIDENCE", "acceptance/evidence"))
 out.mkdir(parents=True, exist_ok=True)
-axe = (Path(__file__).resolve().parents[1] / "node_modules/axe-core/axe.min.js").read_text(
-    encoding="utf8"
-)
+axe = (
+    Path(__file__).resolve().parents[2] / "production/node_modules/axe-core/axe.min.js"
+).read_text(encoding="utf8")
 issues = []
 
 

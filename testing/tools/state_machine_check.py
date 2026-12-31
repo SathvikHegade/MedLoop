@@ -3,8 +3,8 @@
 Runs against a fresh disposable training database. Fixtures are built through
 the real service code and every attempt goes through the HTTP endpoints.
 
-Usage (from MedLoop-Test, training mode, empty disposable DATABASE_URL):
-    python tools/state_machine_check.py [results.json]
+Usage (training mode, empty disposable DATABASE_URL):
+    python testing/tools/state_machine_check.py [results.json]
 """
 
 import json
@@ -17,7 +17,7 @@ from pathlib import Path
 from threading import Barrier
 from uuid import uuid4
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "production"))
 
 from fastapi.testclient import TestClient  # noqa: E402
 

@@ -1,6 +1,7 @@
 import subprocess
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, UploadFile
@@ -619,4 +620,7 @@ def health():
     return {"ready": True, "queue_age": row["oldest_seconds"], "failures": row["failures"]}
 
 
-app.mount("/", StaticFiles(directory="dist", html=True, check_dir=False))
+app.mount(
+    "/",
+    StaticFiles(directory=Path(__file__).resolve().parent / "dist", html=True, check_dir=False),
+)

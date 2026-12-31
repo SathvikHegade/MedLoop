@@ -1,9 +1,11 @@
 [tool.pytest.ini_options]
+testpaths = ["testing"]
 addopts = "--tb=no --show-capture=no --disable-warnings -rN"
 
 [tool.ruff]
 target-version = "py312"
 line-length = 100
+src = ["production", "testing"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]

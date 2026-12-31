@@ -9,7 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from urllib.request import urlopen
 
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2] / "production"
 sys.path.insert(0, str(root))
 import setup_local  # noqa: E402 - run directly from a clean source copy
 

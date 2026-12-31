@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -12,6 +13,8 @@ from db import connect
 from seed import seed
 from settings import validate
 from test_app import secret
+
+APP = Path(__file__).resolve().parents[1] / "production"
 
 
 @pytest.mark.parametrize(
@@ -26,7 +29,9 @@ def test_m14_closed(monkeypatch, option):
     with pytest.raises(RuntimeError):
         seed(secret)
     result = subprocess.run(
-        [sys.executable, "-c", "from settings import validate;validate()"], capture_output=True
+        [sys.executable, "-c", "from settings import validate;validate()"],
+        capture_output=True,
+        cwd=APP,
     )
     assert result.returncode != 0 and b"unsafe" not in result.stderr
 
@@ -52,7 +57,9 @@ def test_m10_transport():
             c.execute("select state from outbox where id=%s", (job,)).fetchone()["state"]
             == "unknown"
         )
-    subprocess.run([sys.executable, "-c", "from channels import drain;drain()"], check=True)
+    subprocess.run(
+        [sys.executable, "-c", "from channels import drain;drain()"], check=True, cwd=APP
+    )
     with connect() as c:
         assert c.execute("select attempts,state from outbox where id=%s", (job,)).fetchone() == {
             "attempts": 1,

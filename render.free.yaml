@@ -5,7 +5,7 @@ services:
   - type: web
     name: medloop-restricted-demo
     runtime: docker
-    rootDir: MedLoop-Test
+    rootDir: production
     region: singapore
     plan: free
     dockerfilePath: ./Dockerfile

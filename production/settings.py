@@ -181,7 +181,7 @@ def validate():
             "__Host-"
         ):
             raise RuntimeError("Use managed secrets and a host-only cookie")
-        if Path("dist/training").exists():
+        if (Path(__file__).resolve().parent / "dist/training").exists():
             raise RuntimeError("Training assets forbidden")
         try:
             database = conninfo_to_dict(os.environ["DATABASE_URL"])
