@@ -17,7 +17,7 @@ from pathlib import Path
 from threading import Barrier
 from uuid import uuid4
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -333,7 +333,7 @@ def section_allowed():
             "patient",
             1,
             "Cancelled",
-            "Scheduled",
+            "Deferred",
             1,
             ("cancelled", None),
             0,
@@ -1241,7 +1241,8 @@ def main():
                     r["http"],
                 )
             )
+    return int(failed > 0)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

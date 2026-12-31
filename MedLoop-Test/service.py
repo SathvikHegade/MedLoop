@@ -162,7 +162,7 @@ def window(c, t, slot):
     )
 
 
-def cancel(c, t, o, reason, actor="system"):
+def cancel(c, t, o, reason, actor="system", *, remind_after=None):
     check(o["status"] == "Reserved")
     t = o.get("stock_tenant") or t
     movement(c, t, o, reason, o["quantity"])
@@ -172,7 +172,10 @@ def cancel(c, t, o, reason, actor="system"):
     )
     finance.cancel(c, o["id"], actor)
     inventory.release(c, o["id"], t, o["sku"])
-    c.execute("update items set status='Scheduled',cycle=cycle+1 where id=%s", (o["item"],))
+    c.execute(
+        "update items set status=%s,remind_after=%s,cycle=cycle+1 where id=%s",
+        ("Deferred" if remind_after else "Scheduled", remind_after, o["item"]),
+    )
 
 
 def suppress(c, params):
@@ -405,7 +408,8 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
                 values(%s,%s,%s,%s,%s,%s) returning id""",
                 (a.item, a.cycle, n * i["quoted"], n, i["window_name"], supply),
             ).fetchone()
-            inventory.reserve(c, supply, i["sku"], n, order["id"])
+            supply_end = max(i["depletion"], today) + timedelta(days=i["days"] * n)
+            inventory.reserve(c, supply, i["sku"], n, order["id"], supply_end)
             finance.snapshot(c, order["id"], p, t)
             c.execute(
                 "insert into payment_intents(order_id,provider,amount_paise,state) values(%s,'cod',%s,'pending')",
@@ -462,7 +466,8 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
         return
     if op == "cancel":
         allow("patient", "pharmacy")
-        cancel(c, t, o, "Cancelled", who)
+        remind_after = today + timedelta(days=7) if role == "patient" else None
+        cancel(c, t, o, "Cancelled", who, remind_after=remind_after)
         parcels.publish(c, r, o, "cancel", "Cancelled")
         return
     if op == "report":
@@ -530,7 +535,7 @@ def change(c, u, p, a, document=None, *, report=None, external=None, assisted_ev
         check(op == "deliver" or n < o["quantity"])
         c.execute(
             """update items set depletion=greatest(depletion,%s)+days*%s,status=%s,
-          cycle=cycle+1,quantity=1,window_name='Morning' where id=%s""",
+          cycle=cycle+1 where id=%s""",
             (today, n, "Scheduled" if op == "deliver" else "On hold", o["item"]),
         )
         c.execute("update orders set delivered=%s where id=%s", (n, a.order))

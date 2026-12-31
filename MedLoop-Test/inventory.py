@@ -212,7 +212,7 @@ def check_balance(c, tenant, sku):
     )
 
 
-def reserve(c, t, sku, n, order):
+def reserve(c, t, sku, n, order, minimum_expiry):
     require(
         not c.execute(
             "select 1 from medicine_catalogue where tenant=%s and sku=%s and not active", (t, sku)
@@ -221,9 +221,9 @@ def reserve(c, t, sku, n, order):
         "This medicine is inactive. Ask the pharmacy for review.",
     )
     lot = c.execute(
-        """select batch from stock_lots where tenant=%s and sku=%s and expiry>current_date and available>=%s
+        """select batch from stock_lots where tenant=%s and sku=%s and expiry>%s and available>=%s
        order by expiry,batch limit 1 for update""",
-        (t, sku, n),
+        (t, sku, minimum_expiry, n),
     ).fetchone()
     if not lot:
         require(
@@ -232,7 +232,7 @@ def reserve(c, t, sku, n, order):
                 "select 1 from stock_lots where tenant=%s and sku=%s", (t, sku)
             ).fetchone(),
             409,
-            "No single unexpired batch covers this reservation.",
+            "No single batch covers this reservation and its supply period.",
         )
         return
     c.execute(

@@ -167,6 +167,7 @@ def test_m06_races(case):
     assert len(rows("select * from movements where order_id=%s and kind='Reserved'", ids[0])) == 1
     assert len(rows("select * from events where patient=%s and action like 'confirm%%'", x.p)) == 1
     x.act("patient", "cancel", order=ids[0])
+    case.day[0] = START + timedelta(days=7)
     y = case.new()
     rows("update stock set qty=1 where tenant=%s and sku='ML-001' returning qty", case.tenant)
     tick()

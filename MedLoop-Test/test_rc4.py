@@ -1,6 +1,7 @@
 """Isolated synthetic RC4 control-plane and fulfilment checks."""
 
 import base64
+from datetime import timedelta
 from uuid import uuid4
 
 import psycopg
@@ -12,7 +13,7 @@ from seed import sample
 from service import tick
 from test_access import web
 from test_app import secret
-from test_lifecycle import END, race, rows
+from test_lifecycle import END, START, race, rows
 from test_lifecycle import case as case
 
 
@@ -281,6 +282,7 @@ def test_opening_lot(case):
         {**opening, "key": str(uuid4()), "batch": "New", "delta": 2, "reason": "receipt"},
     )
     balance(8)
+    case.day[0] = START + timedelta(days=7)
     tick()
     order = x.item()
     balance(7)
