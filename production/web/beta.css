@@ -3,6 +3,13 @@
 }
 
 .beta-bar {
+  --surface: #ffdfba;
+  --ink: #482407;
+  --secondary: #713b13;
+  --alternate: #fff3e5;
+  --line: #df8a3b;
+  --color-control-border: #a75a20;
+  --color-focus: #803800;
   position: sticky;
   top: 0;
   z-index: 90;
@@ -25,7 +32,8 @@
 
 .beta-note {
   margin: 0;
-  font-weight: 600;
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .beta-toggle,
@@ -45,8 +53,11 @@
 }
 
 .beta-toggle:hover,
-.beta-strip:hover {
-  background: var(--alternate);
+.beta-strip:hover,
+.beta-copy:hover {
+  background: #ffca8e;
+  border-color: var(--color-control-border);
+  color: var(--ink);
 }
 
 .beta-toggle svg {
@@ -110,10 +121,6 @@
   font: inherit;
   font-size: 0.75rem;
   cursor: pointer;
-}
-
-.beta-copy:hover {
-  background: var(--alternate);
 }
 
 .beta-copy svg {
