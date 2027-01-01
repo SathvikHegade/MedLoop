@@ -7,7 +7,7 @@ services:
   - type: web
     name: medloop-staging-api
     runtime: docker
-    rootDir: MedLoop-Test
+    rootDir: production
     region: singapore
     plan: 0.5c-512mb
     dockerfilePath: ./Dockerfile
@@ -55,7 +55,7 @@ services:
   - type: worker
     name: medloop-staging-worker
     runtime: docker
-    rootDir: MedLoop-Test
+    rootDir: production
     region: singapore
     plan: 0.5c-512mb
     dockerfilePath: ./Dockerfile
