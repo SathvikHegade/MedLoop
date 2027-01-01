@@ -31,7 +31,7 @@ import {
 
 const links = [
   ["How it works", "#workflow"],
-  ["Refill demo", "#refill"],
+  ["Refill example", "#refill"],
   ["FAQs", "#questions"],
 ];
 const faq = [
@@ -53,7 +53,7 @@ const faq = [
   ],
   [
     "What happens when my prescription expires?",
-    "The demo sends a follow-up notice ten days before the recorded expiry date. Once it expires, further refill requests are held for review.",
+    "The example sends a follow-up notice ten days before the recorded expiry date. Once it expires, further refill requests are held for review.",
   ],
 ];
 const steps = [
@@ -206,12 +206,14 @@ export function Nav({
   children,
   action,
   demo = false,
+  publicDemo = false,
   palette,
   collapsible = false,
 }: {
   children?: React.ReactNode;
   action?: React.ReactNode;
   demo?: boolean;
+  publicDemo?: boolean;
   palette?: Entry[];
   collapsible?: boolean;
 }) {
@@ -254,7 +256,7 @@ export function Nav({
       group: "MedLoop",
     },
     {
-      title: "Refill demo",
+      title: "Refill example",
       hint: "Try a refill with three sample medicines",
       href: "#refill",
       group: "MedLoop",
@@ -273,7 +275,7 @@ export function Nav({
       href: demo ? "#directory" : "#staff",
       group: "Workspace",
     },
-    ...(!demo
+    ...(!demo && !publicDemo
       ? [
           {
             title: "Request access",
@@ -609,7 +611,7 @@ function Refill({ plan, setPlan, demo }) {
                   </button>
                   <button className="light" onClick={reset}>
                     <RotateCcw />
-                    Reset demo
+                    Reset example
                   </button>
                 </div>
               </>
@@ -620,7 +622,7 @@ function Refill({ plan, setPlan, demo }) {
     </section>
   );
 }
-export function Landing({ hash, plan, setPlan, demo }) {
+export function Landing({ hash, plan, setPlan, demo, publicDemo = false }) {
   const workflow = useReveal<HTMLElement>();
   const questions = useReveal<HTMLElement>();
   useEffect(() => {
@@ -660,12 +662,12 @@ export function Landing({ hash, plan, setPlan, demo }) {
       <a href="#overview" className="skip">
         Skip to content
       </a>
-      <Nav demo={demo} />
+      <Nav demo={demo} publicDemo={publicDemo} />
       <nav className="rail" aria-label="On this page">
         {[
           ["overview", "Overview"],
           ["workflow", "How it works"],
-          ["refill", "Refill demo"],
+          ["refill", "Refill example"],
           ["questions", "Common questions"],
         ].map(([id, label]) => (
           <a

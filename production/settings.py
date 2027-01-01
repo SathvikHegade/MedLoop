@@ -22,6 +22,10 @@ def patient_access():
     return training() or os.getenv("PATIENT_ACCESS", "off") == "invitation"
 
 
+def public_demo():
+    return os.getenv("PUBLIC_DEMO", "0") == "1"
+
+
 def channel_mode(channel):
     return os.getenv("DELIVERY_" + channel.upper(), "off")
 
@@ -139,6 +143,23 @@ def validate():
         validate_configuration()
     if not training() and os.getenv("DELIVERY_PRIVATE_DIR"):
         raise RuntimeError("Private test transport forbidden")
+    if os.getenv("PUBLIC_DEMO", "0") not in ("0", "1"):
+        raise RuntimeError("Invalid PUBLIC_DEMO setting")
+    if public_demo():
+        if environment not in ("staging", "test"):
+            raise RuntimeError("Public beta requires a separate managed database")
+        for name in ("EXTERNAL_COMMUNICATIONS", "PAYMENT_TRANSACTIONS", "COURIER_TRACKING"):
+            if os.getenv(name, "off") != "off":
+                raise RuntimeError("Public beta requires payments and external services off")
+        if os.getenv("VIRTUAL_FINANCE", "0") != "0":
+            raise RuntimeError("Public beta requires payments off")
+        if os.getenv("ACCOUNT_EMAIL", "off") != "off":
+            raise RuntimeError("Public beta requires external messages off")
+        for channel in ("SMS", "WHATSAPP"):
+            if os.getenv("DELIVERY_" + channel, "off") != "off":
+                raise RuntimeError("Public beta requires external messages off")
+        if os.getenv("DOCUMENT_ARCHIVE", "off") != "off":
+            raise RuntimeError("Public beta requires external storage off")
     for source in ("STAFF", "COURIER"):
         value = os.getenv("DELIVERY_" + source + "_FRESH_MINUTES", "15")
         if not value.isdigit() or not 1 <= int(value) <= 60:

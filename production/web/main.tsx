@@ -20,6 +20,7 @@ import {
   TrainingCheckout,
 } from "./DeliveryPayments";
 import { AccountPage, accountRoute, patientHelp } from "./Accounts";
+import { BetaBar, type BetaInfo } from "./BetaBar";
 import React, { useState as useS, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -56,6 +57,7 @@ import { AssistedChoices, CourierAssignment, Inventory } from "./Clinical";
 import { daysBetween, deferralRisk, formatDate } from "./reminders";
 import "./design-refresh.css";
 import "./workspace.css";
+import "./beta.css";
 import { useCountUp, StatusBar, PrescriptionFile, DocumentImage } from "./ui";
 
 const training = import.meta.env.MODE === "training";
@@ -136,7 +138,13 @@ function Sheet({ children, close }: any) {
     </dialog>
   );
 }
-function Workspace({ plan }: { plan?: string[] }) {
+function Workspace({
+  plan,
+  publicDemo = false,
+}: {
+  plan?: string[];
+  publicDemo?: boolean;
+}) {
   const opener = React.useRef<HTMLButtonElement>(null);
   const [chosenPharmacy, setChosenPharmacy] = useS("");
   const [upTop, setUpTop] = useS(false);
@@ -277,15 +285,19 @@ function Workspace({ plan }: { plan?: string[] }) {
               </h1>
               <p>
                 {patient
-                  ? !training
-                    ? "Enter the single-use code from your clinic."
-                    : "Use your clinic invitation or type P in the Windows launcher to copy a sample code."
-                  : "Sign in to your MedLoop staff workspace."}
+                  ? publicDemo
+                    ? "Enter the sample patient code shown at the top of the page."
+                    : !training
+                      ? "Enter the single-use code from your clinic."
+                      : "Use your clinic invitation or type P in the Windows launcher to copy a sample code."
+                  : publicDemo
+                    ? "Sign in with the shared test accounts shown at the top of the page."
+                    : "Sign in to your MedLoop staff workspace."}
               </p>
             </div>
           </header>
           <div className="wrap section sign access">
-            {!patient && (
+            {!patient && !publicDemo && (
               <div className="access-mobile">
                 <strong>New to MedLoop?</strong>
                 <a href="#request">
@@ -329,7 +341,9 @@ function Workspace({ plan }: { plan?: string[] }) {
                   <label htmlFor="secret">
                     {patient ? "Private access code" : "Password"}
                   </label>
-                  {!patient && <a href="#forgot">Forgot password?</a>}
+                  {!patient && !publicDemo && (
+                    <a href="#forgot">Forgot password?</a>
+                  )}
                 </div>
                 <div className="field">
                   <LockKeyhole />
@@ -356,7 +370,7 @@ function Workspace({ plan }: { plan?: string[] }) {
               {patient && patientHelp}
               {!patient && (
                 <label>
-                  One-time verification code{" "}
+                  {publicDemo ? "Sign-in code" : "One-time verification code"}{" "}
                   {training && (
                     <small>
                       Required for activated staff. Sample accounts can leave
@@ -385,7 +399,9 @@ function Workspace({ plan }: { plan?: string[] }) {
                 {busy ? "Signing in…" : "Sign in"} <ArrowRight />
               </button>
               {patient && <a href="#staff">Back to staff sign-in</a>}
-              {!patient && <a href="#help">Lost your verification codes?</a>}
+              {!patient && !publicDemo && (
+                <a href="#help">Lost your verification codes?</a>
+              )}
               {!patient && training && (
                 <details className="support">
                   <summary>
@@ -407,7 +423,7 @@ function Workspace({ plan }: { plan?: string[] }) {
               )}
             </form>
             <section className="guidance">
-              {!patient && (
+              {!patient && !publicDemo && (
                 <div className="access-options">
                   <h2 className="access-wide">New to MedLoop?</h2>
                   <a className="access-wide" href="#request">
@@ -437,7 +453,7 @@ function Workspace({ plan }: { plan?: string[] }) {
                   ? "Use fictional records only. Messages, payments and deliveries are simulated."
                   : "Sign out on shared devices. Contact your clinic if your access code has expired."}
               </p>
-              {!patient && <a href="#review">Operator review</a>}
+              {!patient && !publicDemo && <a href="#review">Operator review</a>}
             </section>
           </div>
         </main>
@@ -852,7 +868,7 @@ function Workspace({ plan }: { plan?: string[] }) {
         ]
       : [
           {
-            title: "Refill demo",
+            title: "Refill example",
             hint: "Open the sample refill on the home page",
             group: "Public",
             href: "#refill",
@@ -953,7 +969,7 @@ function Workspace({ plan }: { plan?: string[] }) {
               {demo ? (
                 <>
                   <a className="btn" href="#refill">
-                    Refill demo <ArrowRight />
+                    Refill example <ArrowRight />
                   </a>
                   <a className="btn light" href="#staff">
                     Staff sign in
@@ -2138,10 +2154,11 @@ function Workspace({ plan }: { plan?: string[] }) {
     </div>
   );
 }
-function App() {
+function Routes({ beta }: { beta: BetaInfo }) {
   const [route, select] = useS(accountRoute);
   const { hash, token } = route;
   const [plan, setPlan] = useS<string[]>([]);
+  const publicDemo = beta.public_demo;
   useEffect(() => {
     const onRoute = () => select(accountRoute());
     window.addEventListener("hashchange", onRoute);
@@ -2149,6 +2166,15 @@ function App() {
   }, []);
   const directory = demo && hash === "#directory";
   const work = hash === "#staff" || hash === patientHash;
+  const closed = [
+    "#request",
+    "#activate",
+    "#forgot",
+    "#reset",
+    "#help",
+    "#review",
+  ].includes(hash);
+  const organisation = hash.startsWith("#organisation");
   useEffect(() => {
     document.title = directory
       ? "MedLoop · Staff preview"
@@ -2159,6 +2185,24 @@ function App() {
         : "MedLoop · Medicine refills";
     if (work || directory) window.scrollTo(0, 0);
   }, [hash]);
+  if (publicDemo && (closed || organisation))
+    return (
+      <main className="wrap section" role="main">
+        <header className="band">
+          <div className="wrap section">
+            <span className="eyebrow">MedLoop / Beta</span>
+            <h1>Not available in this beta</h1>
+            <p>
+              Sign in with the shared test accounts shown at the top of the
+              page.
+            </p>
+            <a className="btn" href="#staff">
+              Go to sign in <ArrowRight />
+            </a>
+          </div>
+        </header>
+      </main>
+    );
   if (!demo && /^#receipt\/[0-9]+$/.test(hash))
     return <FinanceReceipt api={api} order={Number(hash.split("/")[1])} />;
   if (!demo && /^#virtual-checkout\/[a-f0-9-]{36}$/.test(hash))
@@ -2182,7 +2226,7 @@ function App() {
         <TrainingCheckout key={checkout[1]} token={checkout[1]} api={api} />
       );
   }
-  if (directory) return <Workspace plan={plan} />;
+  if (directory) return <Workspace plan={plan} publicDemo={publicDemo} />;
   if (
     !demo &&
     ["#request", "#activate", "#forgot", "#reset", "#help", "#review"].includes(
@@ -2236,9 +2280,28 @@ function App() {
       </div>
     );
   return work ? (
-    <Workspace />
+    <Workspace publicDemo={publicDemo} />
   ) : (
-    <Landing hash={hash} plan={plan} setPlan={setPlan} demo={demo} />
+    <Landing
+      hash={hash}
+      plan={plan}
+      setPlan={setPlan}
+      demo={demo}
+      publicDemo={publicDemo}
+    />
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+function App({ beta }: { beta: BetaInfo }) {
+  return (
+    <>
+      {beta.public_demo && <BetaBar info={beta} />}
+      <Routes beta={beta} />
+    </>
+  );
+}
+fetch("/api/beta")
+  .then((res) => (res.ok ? res.json() : { public_demo: false }))
+  .catch(() => ({ public_demo: false }))
+  .then((beta: BetaInfo) =>
+    createRoot(document.getElementById("root")!).render(<App beta={beta} />),
+  );

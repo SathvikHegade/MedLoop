@@ -11,13 +11,15 @@ import sys
 from threading import Event
 
 from diagnostics import configure, failure
+from public_demo import enabled as public_demo
 
 
 def supervise(stop=None):
+    virtual = os.getenv("VIRTUAL_FINANCE", "0")
     if (
         os.getenv("MEDLOOP_MODE") != "staging"
         or os.getenv("RESTRICTED_DEMO") != "1"
-        or os.getenv("VIRTUAL_FINANCE") != "1"
+        or (virtual != "0" if public_demo() else virtual != "1")
         or any(
             os.getenv(key, "off") != "off"
             for key in (

@@ -1,9 +1,9 @@
-# Restricted free-host candidate. Preparation only. Do not deploy until approved.
-# Migrations and bootstrap run privately before service creation. Free services
-# have no pre-deploy command or persistent disk, and suspend the worker on idle.
+# Public beta free-host Blueprint (PUBLIC_DEMO=1, payments and external services off).
+# Migrations and reset_sample.py run privately against a separate database before startup.
+# Free services have no pre-deploy command or persistent disk, and suspend the worker on idle.
 services:
   - type: web
-    name: medloop-restricted-demo
+    name: medloop-public-beta
     runtime: docker
     rootDir: production
     region: singapore
@@ -20,10 +20,12 @@ services:
         value: staging
       - key: RESTRICTED_DEMO
         value: "1"
+      - key: PUBLIC_DEMO
+        value: "1"
       - key: PATIENT_ACCESS
         value: invitation
       - key: VIRTUAL_FINANCE
-        value: "1"
+        value: "0"
       - key: MEDLOOP_API_DSN
         sync: false
       - key: MEDLOOP_WORKER_DSN

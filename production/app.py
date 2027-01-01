@@ -25,6 +25,7 @@ import onboarding
 import organisation_admin
 import parcels
 import partnerships
+import public_demo
 from accounts import router as account_router
 from db import connect, digest, os, password, secrets
 from flows import scan
@@ -51,6 +52,8 @@ app.include_router(onboarding.router)
 async def headers(req: Request, next):
     correlation = secrets.token_hex(12)
     start = time.monotonic()
+    if public_demo.enabled() and public_demo.blocked(req.url.path):
+        return JSONResponse({"detail": "Not available in this beta."}, 404)
     origin = req.headers.get("origin")
     expected = os.getenv("PUBLIC_ORIGIN") or str(req.base_url).rstrip("/")
     if req.method != "GET" and (
@@ -118,6 +121,9 @@ def user(request: Request):
                     governance.permitted(c, u["tenant"])
                     and (not u["home_tenant"] or governance.permitted(c, u["home_tenant"]))
                 )
+            )
+            and (
+                not public_demo.enabled() or u["role"] in ("clinic", "pharmacy", "ops", "patient")
             ),
             "Sign in required",
             401,
@@ -143,8 +149,95 @@ class Login(BaseModel):
     secret: str = Field(min_length=1, max_length=200)
 
 
+def _limit_attempts(request: Request, login_name: str):
+    bucket = "login:" + digest(request.client.host + "|" + login_name)
+    with connect() as c:
+        hits = c.execute(
+            """insert into attempts values(%s,now(),1) on conflict(ip) do update set hits=case when attempts.since<now()-interval '15 minutes' then 1 else attempts.hits+1 end,since=case when attempts.since<now()-interval '15 minutes' then now() else attempts.since end returning hits""",
+            (request.client.host,),
+        ).fetchone()["hits"]
+    check(hits <= 40, "Try again later", 429)
+    with connect() as c:
+        failures = c.execute(
+            """insert into attempts values(%s,now(),1) on conflict(ip) do update
+            set hits=case when attempts.since<now()-interval '15 minutes' then 1 else attempts.hits+1 end,
+            since=case when attempts.since<now()-interval '15 minutes' then now() else attempts.since end
+            returning hits""",
+            (bucket,),
+        ).fetchone()["hits"]
+    check(failures <= 12, "Try again later", 429)
+    return bucket
+
+
+def beta_login(body: Login, request: Request, response: Response):
+    """Public beta sign-in: only the fixed shared accounts, reusable every time."""
+    bucket = _limit_attempts(request, body.login)
+    with connect() as c:
+        if body.login:
+            account = public_demo.staff(body.login.strip(), body.secret, body.factor)
+            check(account, "Invalid credentials", 401)
+            person = c.execute(
+                "select tenant,role from staff where login=%s and enabled for update",
+                (account["login"],),
+            ).fetchone()
+            check(
+                person
+                and person["role"] == account["role"]
+                and governance.permitted(c, person["tenant"]),
+                "Invalid credentials",
+                401,
+            )
+            login_name, patient = account["login"], None
+        else:
+            check(patient_access(), "Staff sign-in required", 401)
+            if public_demo.patient(body.secret):
+                row = c.execute(
+                    """select id,tenant from patients where access_hash=%s
+                    and consent not in ('Declined','Withdrawn') for update""",
+                    (digest(body.secret),),
+                ).fetchone()
+            else:
+                row = c.execute(
+                    """select id,tenant from patients where access_hash=%s
+                    and invitation_until>now()
+                    and consent not in ('Declined','Withdrawn') for update""",
+                    (digest(body.secret),),
+                ).fetchone()
+                if row:
+                    c.execute(
+                        "update patients set invitation_until=null,access_hash=%s where id=%s",
+                        (digest(secrets.token_urlsafe(36)), row["id"]),
+                    )
+            check(row and governance.permitted(c, row["tenant"]), "Invalid code", 401)
+            login_name, patient = None, row["id"]
+        c.execute("delete from attempts where ip=%s", (bucket,))
+        token = secrets.token_urlsafe(36)
+        c.execute(
+            "insert into sessions values(%s,%s,%s,now()+interval '8 hours')",
+            (digest(token), login_name, patient),
+        )
+        response.set_cookie(
+            COOKIE,
+            token,
+            httponly=True,
+            secure=os.getenv("LOCAL_HTTP") != "1",
+            samesite="strict",
+            max_age=28800,
+        )
+    return True
+
+
+@app.get("/api/beta")
+def beta():
+    if not public_demo.enabled():
+        return {"public_demo": False}
+    return {"public_demo": True, "credentials": public_demo.credentials()}
+
+
 @app.post("/api/login")
 def login(body: Login, request: Request, response: Response):
+    if public_demo.enabled():
+        return beta_login(body, request, response)
     bucket = "login:" + digest(request.client.host + "|" + body.login)
     with connect() as c:
         hits = c.execute(
@@ -296,6 +389,14 @@ def recover(p: int, verification: Reissue, u=Depends(user)):
     check(u["role"] == "clinic", "Access denied", 403)
     with connect() as c:
         r = lock(c, u, p)
+        check(
+            not (
+                public_demo.enabled()
+                and secrets.compare_digest(r["access_hash"], digest(public_demo.PATIENT_CODE))
+            ),
+            "Shared beta patient code cannot be changed.",
+            403,
+        )
         check(r["consent"] in ("Pending", "Active") and not r["reusable_demo"])
         code = secrets.token_urlsafe(24)
         c.execute("delete from sessions where patient=%s", (p,))

@@ -1,0 +1,141 @@
+:root {
+  --beta-height: 0px;
+}
+
+.beta-bar {
+  position: sticky;
+  top: 0;
+  z-index: 90;
+  background: var(--surface);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 2px 12px rgb(27 33 80 / 10%);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.beta-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  padding: 8px 14px 4px;
+}
+
+.beta-note {
+  margin: 0;
+  font-weight: 600;
+}
+
+.beta-toggle,
+.beta-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.beta-toggle:hover,
+.beta-strip:hover {
+  background: var(--alternate);
+}
+
+.beta-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.beta-creds {
+  list-style: none;
+  margin: 0;
+  padding: 2px 14px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.beta-creds li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.beta-creds strong {
+  font-weight: 700;
+}
+
+.beta-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.beta-key {
+  color: var(--secondary);
+}
+
+.beta-pair code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  background: var(--alternate);
+  border-radius: 6px;
+  padding: 2px 6px;
+  overflow-wrap: anywhere;
+}
+
+.beta-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 26px;
+  padding: 2px 7px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.beta-copy:hover {
+  background: var(--alternate);
+}
+
+.beta-copy svg {
+  width: 14px;
+  height: 14px;
+}
+
+.beta-bar.beta-min {
+  padding: 0;
+}
+
+.beta-strip {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+  border-radius: 0;
+  padding: 7px 14px;
+  text-align: left;
+}
+
+body.beta-on .site .nav,
+body.beta-on .shell > .nav,
+body.beta-on .operations > .nav {
+  top: var(--beta-height);
+}
