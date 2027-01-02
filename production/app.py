@@ -521,8 +521,10 @@ def workspace(u, before, query, offset=0):
                 ).fetchone(),
             )
         patients = c.execute(
-            """select p.id,name,language,consent,messaging,reusable_demo,(%s and exists(select 1 from access_requests z where z.patient=p.id and z.resolved is null)) requested,p.version,review,note,callback,d.expires,d.recalled,exists(select 1 from orders o join items i on i.id=o.item where i.patient=p.id and o.status='Reserved') as reserved from patients p left join documents d on p.id=d.patient and p.version=d.version where p.tenant=%s and p.id<%s and (strpos(lower(p.name),lower(%s))>0 or p.id::text=%s) and (p.id=%s or (%s and exists(select 1 from assignments a where a.patient=p.id and a.login=%s))) and (%s or (consent='Active' and exists(select 1 from delivery_scope ds where ds.tenant=p.tenant and ds.patient=p.id and ds.pharmacy=%s))) order by p.id desc limit 100""",
+            """select p.id,name,language,consent,messaging,reusable_demo,(%s and access_hash=%s) protected_code,(%s and exists(select 1 from access_requests z where z.patient=p.id and z.resolved is null)) requested,p.version,review,note,callback,d.expires,d.recalled,exists(select 1 from orders o join items i on i.id=o.item where i.patient=p.id and o.status='Reserved') as reserved from patients p left join documents d on p.id=d.patient and p.version=d.version where p.tenant=%s and p.id<%s and (strpos(lower(p.name),lower(%s))>0 or p.id::text=%s) and (p.id=%s or (%s and exists(select 1 from assignments a where a.patient=p.id and a.login=%s))) and (%s or (consent='Active' and exists(select 1 from delivery_scope ds where ds.tenant=p.tenant and ds.patient=p.id and ds.pharmacy=%s))) order by p.id desc limit 100""",
             (
+                public_demo.enabled(),
+                digest(public_demo.PATIENT_CODE),
                 role == "clinic",
                 u["tenant"],
                 before,

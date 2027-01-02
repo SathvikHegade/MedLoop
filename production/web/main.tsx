@@ -919,7 +919,7 @@ function Workspace({
             )}
           </button>
         ))}
-        {!demo && !pat && (
+        {!demo && !publicDemo && !pat && (
           <CareContext api={api} current={user.tenant} revision={data} />
         )}
       </Nav>
@@ -1603,6 +1603,7 @@ function Workspace({
               {p.recalled && <p>Clinic follow-up due · {p.expires}</p>}
               {clinic &&
                 !p.reusable_demo &&
+                !p.protected_code &&
                 ["Pending", "Active"].includes(p.consent) && (
                   <button
                     className="light"
@@ -1896,38 +1897,6 @@ function Workspace({
                       </div>
                     )}
                   </div>
-                  {pat && (
-                    <article>
-                      <h3>
-                        {training ? "Message simulator" : "Refill support"}
-                      </h3>
-                      {p.review === "Verified" &&
-                        detail.messages.map((m, n) => <p key={n}>{m.body}</p>)}
-                      <form onSubmit={(e) => act("chat", values(e))}>
-                        <input
-                          name="text"
-                          required
-                          aria-label="Message"
-                          placeholder="Type status or help"
-                        />
-                        <button>Send</button>
-                      </form>
-                      <button
-                        className="light"
-                        onClick={() => act("chat", { text: "callback" })}
-                      >
-                        {p.language === "Kannada"
-                          ? "ಔಷಧ ತಜ್ಞರನ್ನು ಸಂಪರ್ಕಿಸಿ"
-                          : "Ask a pharmacist to call"}
-                      </button>
-                      <p
-                        role="status"
-                        lang={p.language === "Kannada" ? "kn" : "en"}
-                      >
-                        {reply}
-                      </p>
-                    </article>
-                  )}
                   {detail.items.map((x) => (
                     <article key={x.id}>
                       <div className="row">
@@ -2076,6 +2045,38 @@ function Workspace({
                     </article>
                   ))}
                   {detail.orders.map(order)}
+                  {pat && (
+                    <article>
+                      <h3>
+                        {training ? "Message simulator" : "Refill support"}
+                      </h3>
+                      {p.review === "Verified" &&
+                        detail.messages.map((m, n) => <p key={n}>{m.body}</p>)}
+                      <form onSubmit={(e) => act("chat", values(e))}>
+                        <input
+                          name="text"
+                          required
+                          aria-label="Message"
+                          placeholder="Type status or help"
+                        />
+                        <button>Send</button>
+                      </form>
+                      <button
+                        className="light"
+                        onClick={() => act("chat", { text: "callback" })}
+                      >
+                        {p.language === "Kannada"
+                          ? "ಔಷಧ ತಜ್ಞರನ್ನು ಸಂಪರ್ಕಿಸಿ"
+                          : "Ask a pharmacist to call"}
+                      </button>
+                      <p
+                        role="status"
+                        lang={p.language === "Kannada" ? "kn" : "en"}
+                      >
+                        {reply}
+                      </p>
+                    </article>
+                  )}
                   {pat && (
                     <button
                       className="light"

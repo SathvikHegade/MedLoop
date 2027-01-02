@@ -1,7 +1,7 @@
 # MedLoop — Company Review Pack
 
 ## Live link
-- **Public beta URL:** *Pending Render deployment (Phase 6).* Blueprint ready at [render.free.yaml](../render.free.yaml) (deploys `production/` only with `PUBLIC_DEMO=1`).
+- **Public beta URL:** https://medloop-0n1u.onrender.com/ (deployed from `render.free.yaml`, `production/` only, `PUBLIC_DEMO=1`).
 - **Branch:** `review/company-beta`
 - **Public beta accounts:** Shown directly in the permanent top beta bar when `PUBLIC_DEMO=1` is enabled (reusable credentials for `clinic`, `pharmacy`, `delivery`, and the sample patient `Meera Rao`). No admin access or password changes are available in public beta mode.
 
@@ -60,7 +60,13 @@ All checks below were executed on branch `review/company-beta` against fresh dis
 - **Shared state:** Because test accounts are shared, one visitor's actions are visible to others (including withdrawing `Meera Rao`'s consent, which blocks that sample patient code until `reset_sample.py` is run privately).
 - **Historical container scan findings:** As recorded in `docs/STATUS.md`, previous scans of the `python:3.12-slim-trixie` base image reported unfixed upstream advisories for Debian `libxml2` and `Pillow 13.0.0` (no compatible stable patch listed at scan time). Docker Desktop was not running locally during this session, so the image was not rebuilt or rescanned here.
 - **Local diagnostics check:** `testing/tools/check_diagnostics.py` currently reports 1 local file (`.pytest-pg/server.log`) from an earlier local dev PostgreSQL cluster (not tracked by git).
-- **Live Render verification:** Pending Phase 6 deployment; once deployed, run the full browser walkthrough against the live URL and update the link at the top of this file.
+- **Live Render QA & follow-up fixes:** `https://medloop-0n1u.onrender.com/` was audited live across health (`ready: true`, `queue_age: 0`, `failures: 0`), security headers, blocked routes (404), CSRF (403), unauthenticated `/api/work` (401), all 7 closed routes, beta bar copy/minimize/persist, mobile overflow (0px), and all 4 shared accounts. Five issues found during the live audit were fixed and verified locally (30/30 focused backend tests, 5/5 web tests, lint, build, bundle check, and full Playwright E2E with 0 HTTP errors and 0 page errors):
+  1. Stopped mounting `CareContext` (`/api/partners/contexts`) in `PUBLIC_DEMO` mode — removes 404 console errors and the `"Not available in this beta."` text from every staff sidebar.
+  2. Added `protected_code` to `/api/work` so the clinic modal hides **Reissue patient code** for the shared sample patient (`Meera Rao`), while keeping it for newly invited patients.
+  3. Subtracted `--beta-height` from `.shell > .nav` / `.operations > .nav` height so **Sign out** remains visible at the bottom of the left sidebar on desktop.
+  4. Balanced the 7-card **Pharmacy overview** grid (4 + 3 instead of 6 + 1 orphan).
+  5. Moved patient refill offers above **Refill support** so `ML-001 Offered` and order pricing appear right at the top.
+  - *Push and trigger a Render deploy (since `autoDeployTrigger: "off"`) to make these 5 fixes live.*
 
 ## 3-minute demo script
 1. **0:00–0:30 — Beta framing & public refill example**

@@ -143,3 +143,11 @@ body.beta-on .shell > .nav,
 body.beta-on .operations > .nav {
   top: var(--beta-height);
 }
+
+@media (min-width: 820px) {
+  body.beta-on .shell > .nav,
+  body.beta-on .operations > .nav {
+    height: calc(100vh - var(--beta-height));
+    height: calc(100dvh - var(--beta-height));
+  }
+}

@@ -183,6 +183,10 @@ def test_public_demo_accounts_sign_in_and_reset(beta_database):
         clinic.post(f"/api/{first_patient}/recover", json={"identity_checked": True}).status_code
         == 403
     )
+    clinic_patients = {row["id"]: row for row in clinic.get("/api/work").json()["patients"]}
+    assert clinic_patients[first_patient]["protected_code"] is True
+    other_patients = [row for pid, row in clinic_patients.items() if pid != first_patient]
+    assert other_patients and all(row["protected_code"] is False for row in other_patients)
     assert (
         web().post("/api/login", json={"login": "", "secret": public_demo.PATIENT_CODE}).status_code
         == 200

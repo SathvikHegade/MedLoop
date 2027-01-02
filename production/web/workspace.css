@@ -1074,6 +1074,12 @@ textarea:focus {
   gap: 12px;
 }
 
+@media (min-width: 960px) {
+  .overview-grid:has(> div:nth-child(7)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 .operations .ops-grid {
   margin-block: 20px 28px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
