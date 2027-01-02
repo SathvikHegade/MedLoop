@@ -3,19 +3,18 @@
 }
 
 .beta-bar {
-  --surface: #ffdfba;
-  --ink: #482407;
-  --secondary: #713b13;
-  --alternate: #fff3e5;
-  --line: #df8a3b;
-  --color-control-border: #a75a20;
-  --color-focus: #803800;
+  --color-focus: white;
   position: sticky;
   top: 0;
   z-index: 90;
-  background: var(--surface);
-  color: var(--ink);
-  border-bottom: 1px solid var(--line);
+  background: linear-gradient(
+    100deg,
+    #bd5200,
+    #cf3e00 48%,
+    #a24c91 74%,
+    #503af3
+  );
+  color: white;
   box-shadow: 0 2px 12px rgb(27 33 80 / 10%);
   font-size: 0.8125rem;
   line-height: 1.4;
@@ -37,7 +36,8 @@
 }
 
 .beta-toggle,
-.beta-strip {
+.beta-strip,
+.beta-copy {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -52,21 +52,8 @@
   cursor: pointer;
 }
 
-.beta-head,
-.beta-strip,
-.beta-strip:hover {
-  --color-focus: white;
-  background: linear-gradient(
-    100deg,
-    #bd5200,
-    #cf3e00 48%,
-    #a24c91 74%,
-    #503af3
-  );
-  color: white;
-}
-
-.beta-toggle:hover {
+.beta-toggle:hover,
+.beta-copy:hover {
   background: rgb(46 16 80 / 38%);
   border-color: white;
   color: white;
@@ -81,6 +68,7 @@
   list-style: none;
   margin: 0;
   padding: 10px 14px;
+  border-top: 1px solid rgb(255 255 255 / 25%);
   display: flex;
   flex-wrap: wrap;
   gap: 4px 20px;
@@ -107,38 +95,22 @@
   max-width: 100%;
 }
 
-.beta-key {
-  color: var(--secondary);
-}
-
 .beta-pair code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.75rem;
-  background: var(--alternate);
+  color: inherit;
+  background: rgb(32 8 40 / 32%);
   border-radius: 6px;
   padding: 2px 6px;
   overflow-wrap: anywhere;
 }
 
 .beta-copy {
-  display: inline-flex;
-  align-items: center;
   gap: 3px;
   min-height: 26px;
   padding: 2px 7px;
-  border: 1px solid var(--color-control-border);
   border-radius: 6px;
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
   font-size: 0.75rem;
-  cursor: pointer;
-}
-
-.beta-copy:hover {
-  background: #ffca8e;
-  border-color: var(--color-control-border);
-  color: var(--ink);
 }
 
 .beta-copy svg {
@@ -146,11 +118,10 @@
   height: 14px;
 }
 
-.beta-bar.beta-min {
-  border-bottom: 0;
-}
-
-.beta-strip {
+.beta-strip,
+.beta-strip:hover {
+  background: transparent;
+  color: white;
   width: 100%;
   justify-content: flex-start;
   border: 0;
