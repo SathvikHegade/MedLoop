@@ -6,9 +6,11 @@ import sys
 from pathlib import Path
 
 import pytest
+from psycopg import sql
 
 from cloud_entry import main as cloud_entry_main
 from db import connect, init
+from delivery_contacts import scope
 from seed import seed
 from serve import port
 from settings import validate
@@ -158,6 +160,14 @@ def test_private_schema_keeps_checkpoint_and_runtime_permissions_scoped():
                     "select has_schema_privilege(%s,'medloop_private','create') ok",
                     (role,),
                 ).fetchone()["ok"]
+                # Exercise the actual locking query under each restricted login.
+                with connection.transaction(force_rollback=True):
+                    connection.execute("set local search_path = medloop_private, pg_catalog")
+                    connection.execute(sql.SQL("set local role {}").format(sql.Identifier(role)))
+                    assert scope(connection, "synthetic", 1, required=False) is None
+                    assert not connection.execute(
+                        "select has_table_privilege('delivery_scope','UPDATE') ok"
+                    ).fetchone()["ok"]
                 for table in APPEND_ONLY & {
                     "governance",
                     "order_history",
@@ -171,9 +181,6 @@ def test_private_schema_keeps_checkpoint_and_runtime_permissions_scoped():
                     ).fetchone()["ok"]
             assert connection.execute(
                 "select has_table_privilege('medloop_worker','medloop_private.document_archive_jobs','UPDATE') ok"
-            ).fetchone()["ok"]
-            assert connection.execute(
-                "select has_table_privilege('medloop_api','medloop_private.delivery_scope','SELECT') ok"
             ).fetchone()["ok"]
             assert not connection.execute(
                 "select has_table_privilege('medloop_worker','medloop_private.staff','INSERT') ok"

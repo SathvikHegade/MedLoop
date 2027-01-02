@@ -110,6 +110,13 @@ def grant_runtime(connection, schema):
                 sql.Identifier(schema), sql.Identifier(role)
             )
         )
+        # delivery_contacts.scope uses FOR SHARE, which needs UPDATE on one
+        # column even though this join view is not updatable.
+        connection.execute(
+            sql.SQL("grant update (patient) on {}.delivery_scope to {}").format(
+                sql.Identifier(schema), sql.Identifier(role)
+            )
+        )
         for table in sorted(tables):
             privileges = "SELECT"
             if (
